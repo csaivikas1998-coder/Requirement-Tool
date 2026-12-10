@@ -274,29 +274,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .project-card.add { align-items: center; justify-content: center; border-style: dashed; color: var(--accent); background: transparent; font-size: 14px; }
 .project-card.add .plus { font-size: 28px; line-height: 1; }
 .project-card.add:hover { background: var(--accent-soft); }
-table.projects-table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-table.projects-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; background: #f0f2f5; padding: 8px 14px; border-bottom: 1px solid var(--border); }
-table.projects-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
-table.projects-table tr:last-child td { border-bottom: none; }
-table.projects-table tbody tr { cursor: pointer; }
-table.projects-table tbody tr:hover { background: #f7f9fd; }
-table.projects-table .title { font-weight: 600; color: var(--text); }
-.home-rail { display: flex; gap: 24px; align-items: flex-start; }
-.home-rail-main { flex: 1; min-width: 0; }
-.home-rail-side { width: 320px; flex-shrink: 0; position: sticky; top: 16px; margin-top: 52px; }
-.home-rail-side .card { margin: 0; padding: 16px; }
-.project-rows { display: flex; flex-direction: column; gap: 8px; }
-.project-row { display: flex; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; color: var(--text); }
-.project-row:hover { border-color: var(--accent); }
-.project-row .title { font-weight: 600; font-size: 15px; }
 .new-project { max-width: none; }
 .new-project textarea { resize: vertical; }
 .new-project p { margin: 0; }
 .overlay { position: fixed; inset: 0; background: rgba(29, 35, 48, 0.35); display: grid; place-items: center; z-index: 50; }
 .dialog { background: var(--panel); border-radius: 10px; padding: 16px 20px 20px; width: 440px; max-width: calc(100vw - 32px); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2); }
 .dialog .row:first-child { margin-top: 0; }
-.overlay.drawer { place-items: stretch end; }
-.overlay.drawer .dialog { border-radius: 0; height: 100%; width: 420px; }
 
 /* Resizable project sidebar */
 .sidebar-wrap { position: relative; flex-shrink: 0; display: flex; }
