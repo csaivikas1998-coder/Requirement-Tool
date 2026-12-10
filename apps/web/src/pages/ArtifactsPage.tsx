@@ -14,6 +14,7 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
   const types = useQuery({ queryKey: ['itemTypes', P], queryFn: () => api.itemTypes(P) });
   const list = useQuery({ queryKey: ['artifacts', P, q, itemType, includeDeleted], queryFn: () => api.artifacts(P, { q, itemType, includeDeleted }) });
   const qc = useQueryClient();
+  const retired = useQuery({ queryKey: ['retired', P, includeDeleted], queryFn: () => api.retiredKeys(P), enabled: !!project.publishedAt });
   const [newType, setNewType] = useState('SystemReq');
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState<RichTextDoc>(EMPTY_DOC);
@@ -25,6 +26,7 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
       setNewContent(EMPTY_DOC);
       setEditorKey((k) => k + 1);
       void qc.invalidateQueries({ queryKey: ['artifacts', P] });
+      void qc.invalidateQueries({ queryKey: ['itemTypes', P] });
       setParams({ artifact: a.key });
     },
   });
@@ -32,6 +34,11 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
   return (
     <div className="page">
       <h1>All artifacts</h1>
+      <p className="muted small">
+        {project.publishedAt
+          ? `Published ${new Date(project.publishedAt).toLocaleDateString()} (first baseline): IDs are frozen. Retired IDs, never given out again: ${retired.data?.keys.length ? retired.data.keys.join(', ') : 'none yet'}.`
+          : "Not published yet: until the project's first baseline, an admin can change IDs, and deleting the newest item frees its number."}
+      </p>
       <div className="row">
         <input className="grow" placeholder="Search by ID or text" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={itemType} onChange={(e) => setItemType(e.target.value)}>

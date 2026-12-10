@@ -118,7 +118,7 @@ export class LinksService {
   }
 
   async forArtifact(ctx: ProjectContext, key: string): Promise<ArtifactLinksView> {
-    const a = await this.db.selectFrom('artifacts').select('id').where('project_id', '=', ctx.projectId).where('key', '=', key).executeTakeFirst();
+    const a = await this.db.selectFrom('artifacts').select('id').where('project_id', '=', ctx.projectId).where('key', '=', key).where('deleted_at', 'is', null).executeTakeFirst();
     if (!a) throw notFound(`artifact ${key}`);
     const rows = await this.linkQuery()
       .where('l.deleted_at', 'is', null)

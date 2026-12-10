@@ -1,4 +1,4 @@
-import { Kysely, PostgresDialect, Transaction } from 'kysely';
+import { Kysely, PostgresDialect, sql, Transaction } from 'kysely';
 import { Pool, types } from 'pg';
 import type { DB } from './schema';
 
@@ -18,3 +18,10 @@ export function createDatabase(connectionString: string): Database {
 export function json(value: unknown): string {
   return JSON.stringify(value);
 }
+
+/**
+ * Order for looking up an artifact by key: the live item first. Before a project is
+ * published a deleted item's number can be given to a new item, so one key can
+ * belong to a live item and to deleted ones (see migration 0003).
+ */
+export const liveFirst = sql`deleted_at is null desc`;

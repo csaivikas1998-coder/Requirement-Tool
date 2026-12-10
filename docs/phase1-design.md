@@ -33,7 +33,10 @@ TypeScript monorepo (pnpm workspaces).
 
 ### Decisions taken (confirm or change)
 
-1. **Permanent IDs:** prefix per item type, counter per project and prefix, zero-padded to 4 digits (`SYS-0001`). Allocated inside the creating transaction, so a rolled-back creation does not burn a number. Never reused: counters only move forward and artifacts are never hard-deleted.
+1. **IDs (changed 2026-12-10, migration 0003):** prefix per item type, counter per project and prefix, zero-padded to 4 digits (`SYS-0001`), allocated inside the creating transaction so a rolled-back creation does not burn a number. A project is **published** when its first baseline is created (`projects.published_at`, set by a database trigger, never cleared).
+   - *Before publication:* an admin (`artifact.renumber`) can change an item's ID (`POST …/artifacts/{key}/renumber` with a reason): same prefix, not held by another live item, audited as `artifact.renumbered`. The counter follows the highest live number, so deleting or renumbering the newest item frees its number. Deleted items keep their key for history, so a key can belong to one live item and to deleted ones; lookups by key return the live item.
+   - *After publication:* keys can't change (trigger), counters only move forward (trigger), and at publication each counter jumps past the highest number ever used, deleted items included. A deleted item's key is retired: the database refuses any other item with it. `GET …/artifacts/retired` lists retired IDs.
+   - `GET …/item-types` returns `nextKey`, shown in the add form.
 2. **Versioning:** every change to an artifact (including status and priority) appends a version. A request that changes nothing creates no version.
 3. **Content hash:** SHA-256 of canonical JSON of title, body and the attributes marked `semantic` in the item type. Status, priority and non-semantic attributes do not change it. Phase 2 suspect links will compare these hashes.
 4. **Schema evolution:** item type definitions only grow. Attributes can be added or retired, enum options and statuses can be added, but nothing can be removed or retyped, so every stored version stays valid. Each change bumps `schema_version`, and each artifact version records the schema version it was written against.
@@ -51,7 +54,7 @@ TypeScript monorepo (pnpm workspaces).
 | --- | --- | --- | --- |
 | Versions, item type versions and audit events are append-only (3.1.5, 3.1.7) | `BEFORE UPDATE/DELETE` row triggers and `BEFORE TRUNCATE` triggers raise | No write endpoints for versions or audit | `immutability.test.ts` |
 | No hard deletes (3.1.5) | Triggers on users, projects, item types, counters, artifacts, documents, nodes | Soft delete with mandatory reason | `immutability.test.ts`, `documents.test.ts` |
-| Keys permanent and never reused (3.1.2) | `UNIQUE(project_id, key)`, immutable key trigger, forward-only counters | Allocation inside the create transaction | concurrent creation, failed creation, post-delete numbering tests |
+| Keys unique; frozen and never reused once published (3.1.2) | Unique key among live items, key/counter/retired-key triggers keyed on `published_at` | Allocation inside the create transaction; admin-only renumber before publication | concurrent creation, failed creation, `numbering.test.ts` |
 | Head pointer consistency | Trigger + deferred constraint trigger: head is a version of this artifact with the same number, advancing by one | — | `immutability.test.ts` |
 | Single ACID transaction for version + audit (6.2) | — | Every mutation runs version insert, head move and audit append in one transaction | rejected change writes no audit entry; lost race rolls back artifact and key |
 | Optimistic locking (6.4) | — | `If-Match` required on every update (428 without, 412 when stale); document structure has its own version | `concurrency-audit.test.ts` |

@@ -78,6 +78,8 @@ A baseline is a read-only snapshot of a document at one moment, for example the 
 1. Open a document and press **Baselines** (top right).
 2. Type a name such as `v1.0` and press **Create baseline**.
 
+> **The first baseline publishes the project.** From that moment item IDs are frozen: an admin can no longer change them, new items continue the numbering, and the ID of any item deleted later is retired and never reused. Tidy up the numbering (item panel → **Change ID**) *before* the first baseline. The baseline form warns you when it is the first one.
+
 ![Baselines of a document](screenshots/phase2/p2-7-baselines.png)
 
 Click a baseline's name to read it exactly as it was. **Verify** recomputes its fingerprint to prove nothing has been altered.

@@ -6,6 +6,22 @@ import { RoleSchema } from './rbac';
 /** API contracts (request bodies) shared by the API and the web app. */
 
 export const ProjectKeySchema = z.string().regex(/^[A-Z][A-Z0-9]{1,15}$/, 'project keys are 2-16 upper-case letters/digits');
+/**
+ * `SYS` + 3 -> `SYS-0003`. Numbers are per project and per prefix, start at 1, and
+ * never go back: a deleted item keeps its number and nothing is renumbered.
+ */
+export function formatArtifactKey(prefix: string, n: number): string {
+  return `${prefix}-${String(n).padStart(4, '0')}`;
+}
+
+export const RenumberArtifactSchema = z
+  .object({
+    newKey: z.string().regex(/^[A-Z][A-Z0-9]{0,7}-\d{4,}$/, 'IDs look like SYS-0042'),
+    reason: z.string().trim().min(1).max(2000),
+  })
+  .strict();
+export type RenumberArtifactInput = z.infer<typeof RenumberArtifactSchema>;
+
 export const ArtifactKeySchema = z.string().regex(/^[A-Z][A-Z0-9]{0,7}-\d{4,}$/, 'artifact keys look like SYS-0042');
 
 export const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;

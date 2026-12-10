@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import {
+  formatArtifactKey as formatKey,
   canonicalJson,
   EMPTY_DOC,
   richTextToPlain,
@@ -15,7 +16,7 @@ import {
   type RichTextDoc,
   type UpdateArtifactInput,
 } from '@rm/domain';
-import { DATABASE, json, type Database, type Tx } from '../db/database';
+import { DATABASE, json, type Database, type Tx, liveFirst } from '../db/database';
 import type { ArtifactVersionRow } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ItemTypesService, type LoadedItemType } from '../item-types/item-types.service';
@@ -121,7 +122,7 @@ export class ArtifactsService {
   }
 
   async get(ctx: ProjectContext, key: string, trx?: Tx): Promise<ArtifactView> {
-    const a = await (trx ?? this.db).selectFrom('artifacts').select(['id']).where('project_id', '=', ctx.projectId).where('key', '=', key).executeTakeFirst();
+    const a = await (trx ?? this.db).selectFrom('artifacts').select(['id']).where('project_id', '=', ctx.projectId).where('key', '=', key).orderBy(liveFirst).orderBy('deleted_at', 'desc').executeTakeFirst();
     if (!a) throw notFound(`artifact ${key}`);
     const view = (await this.viewsByIds(ctx, [a.id], trx)).get(a.id)!;
     const docs = await (trx ?? this.db)
@@ -167,6 +168,8 @@ export class ArtifactsService {
       .select(['a.id', 'a.key', 't.key as type_key'])
       .where('a.project_id', '=', ctx.projectId)
       .where('a.key', '=', key)
+      .orderBy(sql`a.deleted_at is null`, 'desc')
+      .orderBy('a.deleted_at', 'desc')
       .executeTakeFirst();
     if (!a) throw notFound(`artifact ${key}`);
     const rows = await this.versionQuery().where('v.artifact_id', '=', a.id).orderBy('v.version_number', 'desc').execute();
@@ -190,7 +193,98 @@ export class ArtifactsService {
       .onConflict((oc) => oc.columns(['project_id', 'prefix']).doUpdateSet({ last_value: sql`id_counters.last_value + 1` }))
       .returning('last_value')
       .executeTakeFirstOrThrow();
-    return `${prefix}-${String(row.last_value).padStart(4, '0')}`;
+    return formatKey(prefix, Number(row.last_value));
+  }
+
+  /** IDs that can never be used again: those of items deleted in a published project. */
+  async retiredKeys(ctx: ProjectContext): Promise<string[]> {
+    const p = await this.db.selectFrom('projects').select('published_at').where('id', '=', ctx.projectId).executeTakeFirstOrThrow();
+    if (!p.published_at) return [];
+    const rows = await sql<{ key: string }>`
+      SELECT DISTINCT d.key FROM artifacts d
+       WHERE d.project_id = ${ctx.projectId} AND d.deleted_at IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM artifacts l WHERE l.project_id = d.project_id AND l.key = d.key AND l.deleted_at IS NULL)
+       ORDER BY d.key`.execute(this.db);
+    return rows.rows.map((r) => r.key);
+  }
+
+  private async isPublished(trx: Tx, projectId: string): Promise<boolean> {
+    const p = await trx.selectFrom('projects').select('published_at').where('id', '=', projectId).executeTakeFirstOrThrow();
+    return p.published_at !== null;
+  }
+
+  /**
+   * Before publication the counter for a prefix follows the highest live number, so
+   * deleting or renumbering the last item frees its number. After publication it
+   * never moves back (the database refuses), so nothing is reused.
+   */
+  private async resyncCounter(trx: Tx, projectId: string, prefix: string): Promise<void> {
+    if (await this.isPublished(trx, projectId)) return;
+    // Lock the counter first, so the max below sees every item created before us.
+    const counter = await trx.selectFrom('id_counters').select('last_value').where('project_id', '=', projectId).where('prefix', '=', prefix).forUpdate().executeTakeFirst();
+    if (!counter) return;
+    const max = await sql<{ n: number | null }>`
+      SELECT max(split_part(key, '-', 2)::bigint) AS n FROM artifacts
+       WHERE project_id = ${projectId} AND deleted_at IS NULL AND split_part(key, '-', 1) = ${prefix}`.execute(trx);
+    const n = Number(max.rows[0]?.n ?? 0);
+    if (n !== Number(counter.last_value)) {
+      await trx.updateTable('id_counters').set({ last_value: n }).where('project_id', '=', projectId).where('prefix', '=', prefix).execute();
+    }
+  }
+
+  /**
+   * Change an item's ID. Admins only, and only until the project is published (its
+   * first baseline). The prefix stays that of the item type, and no other live item
+   * may hold the new ID. The item's versions, links and document places follow it,
+   * because they point at the item, not at its ID.
+   */
+  async renumber(ctx: ActorCtx, key: string, newKey: string, reason: string): Promise<ArtifactView> {
+    if (!roleAllows(ctx.role, 'artifact.renumber')) throw forbidden('only a project admin can change IDs');
+    await this.db.transaction().execute(async (trx) => {
+      // Serialise against the first baseline, which publishes the project.
+      const p = await trx.selectFrom('projects').select('published_at').where('id', '=', ctx.projectId).forUpdate().executeTakeFirstOrThrow();
+      if (p.published_at) throw conflict(`IDs are frozen: the project was published on ${p.published_at.toISOString()} (first baseline)`);
+      const a = await trx
+        .selectFrom('artifacts')
+        .selectAll()
+        .where('project_id', '=', ctx.projectId)
+        .where('key', '=', key)
+        .where('deleted_at', 'is', null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!a) throw notFound(`artifact ${key}`);
+      if (newKey === key) return;
+      const type = await this.itemTypes.getById(a.item_type_id, trx);
+      if (!newKey.startsWith(`${type.prefix}-`)) throw unprocessable(`the new ID must keep the prefix ${type.prefix}`);
+      if (Number(newKey.slice(type.prefix.length + 1)) < 1) throw unprocessable('numbers start at 1');
+      const holder = await trx
+        .selectFrom('artifacts')
+        .select('id')
+        .where('project_id', '=', ctx.projectId)
+        .where('key', '=', newKey)
+        .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+      if (holder) throw conflict(`${newKey} is already used by another item`);
+      await trx.updateTable('artifacts').set({ key: newKey }).where('id', '=', a.id).execute();
+      await this.audit.append(trx, {
+        projectId: ctx.projectId,
+        actorId: ctx.actorId,
+        action: 'artifact.renumbered',
+        entityType: 'artifact',
+        entityId: newKey,
+        before: { key },
+        after: { key: newKey },
+        reason,
+      });
+      // A higher number moves the counter up; freeing the top number moves it down.
+      await trx
+        .insertInto('id_counters')
+        .values({ project_id: ctx.projectId, prefix: type.prefix, last_value: 0 })
+        .onConflict((oc) => oc.columns(['project_id', 'prefix']).doNothing())
+        .execute();
+      await this.resyncCounter(trx, ctx.projectId, type.prefix);
+    });
+    return this.get(ctx, newKey);
   }
 
   private assertStatus(type: LoadedItemType, status: string): void {
@@ -277,7 +371,7 @@ export class ArtifactsService {
    */
   async update(ctx: ActorCtx, key: string, expectedVersion: number, input: UpdateArtifactInput): Promise<ArtifactView> {
     await this.db.transaction().execute(async (trx) => {
-      const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).forUpdate().executeTakeFirst();
+      const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).orderBy(liveFirst).orderBy('deleted_at', 'desc').forUpdate().executeTakeFirst();
       if (!a) throw notFound(`artifact ${key}`);
       if (a.deleted_at) throw conflict(`artifact ${key} is deleted`);
       if (a.version_number !== expectedVersion) {
@@ -359,11 +453,12 @@ export class ArtifactsService {
   }
 
   /**
-   * Soft delete. The key stays reserved forever and all versions are kept.
+   * Soft delete. All versions are kept. Once the project is published the key is
+   * retired for good; before that the number can be given out again.
    * An artifact still placed in a document must be removed from it first.
    */
   async softDeleteInTx(trx: Tx, ctx: ActorCtx, key: string, reason: string, expectedVersion?: number): Promise<void> {
-    const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).forUpdate().executeTakeFirst();
+    const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).orderBy(liveFirst).orderBy('deleted_at', 'desc').forUpdate().executeTakeFirst();
     if (!a) throw notFound(`artifact ${key}`);
     if (a.deleted_at) throw conflict(`artifact ${key} is already deleted`);
     if (expectedVersion !== undefined && a.version_number !== expectedVersion) {
@@ -396,6 +491,8 @@ export class ArtifactsService {
       reason,
     });
     await this.links.removeForArtifact(trx, ctx, { id: a.id, key }, reason);
+    // Before publication a deleted item does not keep its number.
+    await this.resyncCounter(trx, ctx.projectId, type.prefix);
   }
 
   async softDelete(ctx: ActorCtx, key: string, reason: string, expectedVersion?: number): Promise<ArtifactView> {

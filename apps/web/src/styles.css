@@ -126,8 +126,9 @@ table.grid tr.clickable { cursor: pointer; }
 .props dd { margin: 0; word-break: break-all; }
 .history { padding-left: 18px; }
 .history li { margin-bottom: 8px; }
-.danger-zone { display: flex; gap: 6px; margin-top: 20px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.danger-zone { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; padding-top: 12px; border-top: 1px dashed var(--border); }
 .danger-zone input { flex: 1; }
+.danger-zone > p { flex-basis: 100%; margin: 0; }
 textarea.json { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .diff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .diff pre { background: #f7f8fa; padding: 8px; border-radius: 6px; font-size: 11px; overflow: auto; max-height: 260px; margin: 0; }

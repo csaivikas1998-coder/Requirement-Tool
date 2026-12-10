@@ -21,6 +21,11 @@ export interface ProjectView {
   description: string | null;
   createdAt: string;
   versionNumber: number;
+  /**
+   * When the project was published (its first baseline). Before that an admin can
+   * change item IDs; from then on IDs are frozen and deleted IDs are retired.
+   */
+  publishedAt: string | null;
   myRole: Role | null;
   myPermissions: Permission[];
 }
@@ -38,6 +43,12 @@ export interface ItemTypeView {
   schemaVersion: number;
   definition: ItemTypeDefinition;
   updatedAt: string;
+  /**
+   * The ID the next new item of this type will get in this project (list endpoint only).
+   * Numbering is per project and per prefix, and only moves forward: deleting an item
+   * never frees its number and never renumbers other items.
+   */
+  nextKey?: string;
 }
 
 export interface ArtifactVersionView {

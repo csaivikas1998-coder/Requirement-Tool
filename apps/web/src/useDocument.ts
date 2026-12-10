@@ -28,7 +28,11 @@ export function useDocument(project: ProjectView, docId: string) {
   const addNode = useMutation({
     mutationFn: ({ placement, itemType, title, content, artifactKey }: { placement: Placement; itemType?: string; title?: string; content?: RichTextDoc; artifactKey?: string }) =>
       api.addNode(P, docId, docVersion(), placement, itemType ? { itemType, title: title ?? 'New item', content } : undefined, artifactKey),
-    onSettled: () => void refresh(),
+    onSettled: () => {
+      void refresh();
+      // The next free ID per type is shown in the add form.
+      void qc.invalidateQueries({ queryKey: ['itemTypes', P] });
+    },
   });
 
   const moveNode = useMutation({
@@ -88,7 +92,7 @@ export function useDocument(project: ProjectView, docId: string) {
   };
   const canEditRow = (row: DocumentRowView) => project.myPermissions.includes('artifact.edit') && (!row.artifact.locked || can.editLocked);
 
-  return { tree, itemTypes, rows, typesByKey, updateArtifact, addNode, moveNode, removeNode, moves, can, canEditRow, childrenOf };
+  return { project, tree, itemTypes, rows, typesByKey, updateArtifact, addNode, moveNode, removeNode, moves, can, canEditRow, childrenOf };
 }
 
 export type DocumentState = ReturnType<typeof useDocument>;

@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, HttpCode, Delete, Get, Headers, Param, ParseIntPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { CreateArtifactSchema, DeleteSchema, UpdateArtifactSchema, type ArtifactVersionView, type ArtifactView, type Page } from '@rm/domain';
+import { CreateArtifactSchema, DeleteSchema, RenumberArtifactSchema, UpdateArtifactSchema, type ArtifactVersionView, type ArtifactView, type Page } from '@rm/domain';
 import { AccessService } from '../access/access.service';
 import { User, type CurrentUser } from '../auth/auth.guard';
 import { parseBody } from '../common/errors';
@@ -35,6 +35,13 @@ export class ArtifactsController {
   async list(@Param('projectKey') projectKey: string, @Query() query: unknown, @User() user: CurrentUser): Promise<Page<ArtifactView>> {
     const ctx = await this.access.require(projectKey, user, 'project.read');
     return this.artifacts.list(ctx, parseBody(ListQuery, query));
+  }
+
+  /** IDs retired for good: items deleted after the project was published. Empty before publication. */
+  @Get('retired')
+  async retired(@Param('projectKey') projectKey: string, @User() user: CurrentUser): Promise<{ keys: string[] }> {
+    const ctx = await this.access.require(projectKey, user, 'project.read');
+    return { keys: await this.artifacts.retiredKeys(ctx) };
   }
 
   @Post()
@@ -83,6 +90,15 @@ export class ArtifactsController {
     const ctx = await this.access.require(projectKey, user, 'artifact.delete');
     const { reason } = parseBody(DeleteSchema, body);
     return this.artifacts.softDelete({ ...ctx, actorId: user.id }, key, reason, ifMatch ? requireIfMatch(ifMatch) : undefined);
+  }
+
+  /** Change an item's ID: admins only, and only before the project's first baseline. */
+  @Post(':key/renumber')
+  @HttpCode(200)
+  async renumber(@Param('projectKey') projectKey: string, @Param('key') key: string, @Body() body: unknown, @User() user: CurrentUser): Promise<ArtifactView> {
+    const ctx = await this.access.require(projectKey, user, 'artifact.renumber');
+    const input = parseBody(RenumberArtifactSchema, body);
+    return this.artifacts.renumber({ ...ctx, actorId: user.id }, key, input.newKey, input.reason);
   }
 
   @Get(':key/versions')

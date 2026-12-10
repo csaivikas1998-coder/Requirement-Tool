@@ -18,7 +18,7 @@ import {
   type MatrixView,
   type RollupResult,
 } from '@rm/domain';
-import { DATABASE, type Database } from '../db/database';
+import { DATABASE, type Database, liveFirst } from '../db/database';
 import { notFound, unprocessable } from '../common/errors';
 import type { ProjectContext } from '../access/access.service';
 import { LinksService } from './links.service';
@@ -75,7 +75,7 @@ export class TraceabilityService {
   }
 
   async impact(ctx: ProjectContext, key: string, q: { direction: ImpactDirection; depth: number; linkTypes?: string[] }): Promise<ImpactView> {
-    const root = await this.db.selectFrom('artifacts').select('id').where('project_id', '=', ctx.projectId).where('key', '=', key).executeTakeFirst();
+    const root = await this.db.selectFrom('artifacts').select('id').where('project_id', '=', ctx.projectId).where('key', '=', key).orderBy(liveFirst).orderBy('deleted_at', 'desc').executeTakeFirst();
     if (!root) throw notFound(`artifact ${key}`);
     const dirs: ('downstream' | 'upstream')[] = q.direction === 'both' ? ['downstream', 'upstream'] : [q.direction];
     const walks = await Promise.all(dirs.map(async (d) => ({ d, ...(await this.walk(root.id, d, q.depth, q.linkTypes ?? null)) })));

@@ -9,7 +9,7 @@ import {
   type DocumentView,
   type Placement,
 } from '@rm/domain';
-import { DATABASE, type Database, type Tx } from '../db/database';
+import { DATABASE, type Database, type Tx, liveFirst } from '../db/database';
 import { AuditService } from '../audit/audit.service';
 import { ArtifactsService } from '../artifacts/artifacts.service';
 import { LinksService } from '../links/links.service';
@@ -253,6 +253,8 @@ export class DocumentsService {
           .select(['id', 'key', 'deleted_at'])
           .where('project_id', '=', ctx.projectId)
           .where('key', '=', input.artifactKey!)
+          .orderBy(liveFirst)
+          .orderBy('deleted_at', 'desc')
           .executeTakeFirst();
         if (!a) throw notFound(`artifact ${input.artifactKey}`);
         if (a.deleted_at) throw conflict(`artifact ${a.key} is deleted`);

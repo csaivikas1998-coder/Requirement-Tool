@@ -20,7 +20,8 @@ export class ItemTypesController {
   @Get()
   async list(@Param('projectKey') projectKey: string, @User() user: CurrentUser): Promise<ItemTypeView[]> {
     const ctx = await this.access.require(projectKey, user, 'project.read');
-    return (await this.itemTypes.list(ctx.projectId)).map(ItemTypesService.toView);
+    const next = await this.itemTypes.nextKeys(ctx.projectId);
+    return (await this.itemTypes.list(ctx.projectId)).map((t) => ({ ...ItemTypesService.toView(t), nextKey: next.get(t.prefix) }));
   }
 
   @Get(':key')

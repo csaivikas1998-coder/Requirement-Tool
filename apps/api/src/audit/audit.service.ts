@@ -16,6 +16,7 @@ export type AuditAction =
   | 'artifact.created'
   | 'artifact.updated'
   | 'artifact.deleted'
+  | 'artifact.renumbered'
   | 'document.created'
   | 'document.updated'
   | 'document.deleted'

@@ -125,7 +125,13 @@ Every item you add to a document has an **item type**. New projects start with t
 
 Three ideas are worth knowing:
 
-- **Permanent IDs.** Each new item gets an ID made from its type's prefix and a number, like `SYS-0001`. That ID belongs to the item forever. It never changes when you move the item, and it is never given to another item, even if the original is deleted. This is what lets people refer to "SYS-0004" in emails, tests and contracts.
+- **IDs.** Each new item gets an ID made from its type's prefix and a number, like `SYS-0001`. The tool gives it; you never type it. Moving an item never changes its ID. The numbers are counted **per project and per prefix**, so every new project starts at `SYS-0001`, `STK-0001` and so on, no matter what other projects contain. The add form shows which ID the new item will get before you click **Add**.
+
+  IDs work in two stages:
+
+  - **Before the project is published** (published = the project's first baseline, see the Phase 2 tutorial), IDs can still be corrected. If you delete the newest item, for example a stakeholder need you created as a *System Requirement* by mistake, its number is freed and the next item gets it. A project **admin** can also change any ID: click the item's blue ID to open the side panel, then **Details → Change ID**, type the new number (for example `SYS-0001`) and a reason. The prefix stays the same, the new ID must not belong to another item, and the change goes into the audit log. Links, history and places in documents follow the item.
+  - **From the first baseline on, IDs are frozen.** Nobody can change them, not even an admin. New items continue the numbering after the highest number ever used, and when an item is deleted its ID is **retired**: it is never given to another item, and the other items are not renumbered. So "SYS-0004" in an email, test report or contract always means the same requirement. **All artifacts** lists the retired IDs.
+
 - **Statuses.** Each type has a list of statuses. Requirements go *Draft → In Review → Approved → Implemented → Verified → Deprecated*. A status marked with a 🔒 (normally **Approved**) **locks** the item: after that, only an admin can change it.
 - **Attributes.** Extra fields for a type. For example, a System Requirement has *Verification method* (Test, Analysis, Inspection or Demonstration) and *Safety relevant* (yes or no). Every item also has a **priority** (low, medium, high or critical).
 
