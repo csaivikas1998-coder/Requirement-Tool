@@ -1,0 +1,399 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
+import {
+  canonicalJson,
+  EMPTY_DOC,
+  richTextToPlain,
+  roleAllows,
+  semanticAttributeKeys,
+  validateAttributes,
+  type ArtifactVersionView,
+  type ArtifactView,
+  type CreateArtifactInput,
+  type Priority,
+  type RichTextDoc,
+  type UpdateArtifactInput,
+} from '@rm/domain';
+import { DATABASE, json, type Database, type Tx } from '../db/database';
+import type { ArtifactVersionRow } from '../db/schema';
+import { AuditService } from '../audit/audit.service';
+import { ItemTypesService, type LoadedItemType } from '../item-types/item-types.service';
+import { conflict, forbidden, notFound, preconditionFailed, unprocessable } from '../common/errors';
+import { artifactContentHash } from '../common/hash';
+import type { ProjectContext } from '../access/access.service';
+
+interface ActorCtx extends ProjectContext {
+  actorId: string;
+}
+
+type VersionWithUser = ArtifactVersionRow & { username: string; display_name: string | null; email: string | null };
+
+export interface ArtifactListFilter {
+  itemType?: string;
+  status?: string;
+  q?: string;
+  includeDeleted?: boolean;
+  limit: number;
+  offset: number;
+}
+
+/** Fields that make up one version, before hashing. */
+interface VersionFields {
+  title: string;
+  content: RichTextDoc;
+  status: string;
+  priority: Priority | null;
+  attributes: Record<string, unknown>;
+}
+
+/** Summary written to the audit log (bodies live in artifact_versions). */
+function auditSummary(versionNumber: number, f: VersionFields, hash: string): Record<string, unknown> {
+  return { versionNumber, title: f.title, status: f.status, priority: f.priority, attributes: f.attributes, contentHash: hash };
+}
+
+@Injectable()
+export class ArtifactsService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly audit: AuditService,
+    private readonly itemTypes: ItemTypesService,
+  ) {}
+
+  // ------------------------------------------------------------------ reads
+
+  private versionQuery(trx?: Tx) {
+    return (trx ?? this.db)
+      .selectFrom('artifact_versions as v')
+      .innerJoin('users as u', 'u.id', 'v.created_by')
+      .selectAll('v')
+      .select(['u.username', 'u.display_name', 'u.email']);
+  }
+
+  private versionView(a: { id: string; key: string }, itemTypeKey: string, v: VersionWithUser): ArtifactVersionView {
+    return {
+      id: v.id,
+      artifactId: a.id,
+      key: a.key,
+      versionNumber: v.version_number,
+      itemType: itemTypeKey,
+      itemTypeSchemaVersion: v.item_type_schema_version,
+      title: v.title,
+      content: v.content as RichTextDoc,
+      contentText: v.content_text,
+      status: v.status,
+      priority: v.priority as Priority | null,
+      attributes: v.custom_attributes,
+      contentHash: v.content_hash.trim(),
+      changeReason: v.change_reason,
+      createdAt: v.created_at.toISOString(),
+      createdBy: { id: v.created_by, username: v.username, displayName: v.display_name, email: v.email },
+    };
+  }
+
+  /** Current state of many artifacts, by id. Used by lists and document trees. */
+  async viewsByIds(ctx: ProjectContext, ids: string[], trx?: Tx): Promise<Map<string, ArtifactView>> {
+    const out = new Map<string, ArtifactView>();
+    if (ids.length === 0) return out;
+    const rows = await (trx ?? this.db)
+      .selectFrom('artifacts as a')
+      .innerJoin('artifact_versions as v', 'v.id', 'a.current_version_id')
+      .innerJoin('users as u', 'u.id', 'v.created_by')
+      .innerJoin('item_types as t', 't.id', 'a.item_type_id')
+      .selectAll('v')
+      .select(['u.username', 'u.display_name', 'u.email', 'a.key', 'a.created_at as a_created_at', 'a.deleted_at', 't.key as type_key', 't.definition as type_def'])
+      .where('a.id', 'in', ids)
+      .execute();
+    for (const r of rows) {
+      const def = r.type_def as { lockedStatuses?: string[] };
+      const base = this.versionView({ id: r.artifact_id, key: r.key }, r.type_key, r);
+      out.set(r.artifact_id, {
+        ...base,
+        uri: `/api/v1/projects/${ctx.projectKey}/artifacts/${r.key}`,
+        locked: (def.lockedStatuses ?? []).includes(r.status),
+        createdAtFirst: r.a_created_at.toISOString(),
+        deletedAt: r.deleted_at ? r.deleted_at.toISOString() : null,
+      });
+    }
+    return out;
+  }
+
+  async get(ctx: ProjectContext, key: string, trx?: Tx): Promise<ArtifactView> {
+    const a = await (trx ?? this.db).selectFrom('artifacts').select(['id']).where('project_id', '=', ctx.projectId).where('key', '=', key).executeTakeFirst();
+    if (!a) throw notFound(`artifact ${key}`);
+    const view = (await this.viewsByIds(ctx, [a.id], trx)).get(a.id)!;
+    const docs = await (trx ?? this.db)
+      .selectFrom('document_nodes as n')
+      .innerJoin('documents as d', 'd.id', 'n.document_id')
+      .select(['d.id', 'd.title'])
+      .where('n.artifact_id', '=', a.id)
+      .where('n.removed_at', 'is', null)
+      .where('d.deleted_at', 'is', null)
+      .orderBy('d.title')
+      .execute();
+    return { ...view, documents: docs };
+  }
+
+  async list(ctx: ProjectContext, f: ArtifactListFilter): Promise<{ items: ArtifactView[]; total: number }> {
+    let q = this.db
+      .selectFrom('artifacts as a')
+      .innerJoin('artifact_versions as v', 'v.id', 'a.current_version_id')
+      .innerJoin('item_types as t', 't.id', 'a.item_type_id')
+      .where('a.project_id', '=', ctx.projectId);
+    if (!f.includeDeleted) q = q.where('a.deleted_at', 'is', null);
+    if (f.itemType) q = q.where('t.key', '=', f.itemType);
+    if (f.status) q = q.where('v.status', '=', f.status);
+    if (f.q) {
+      const term = f.q.trim();
+      q = q.where((eb) =>
+        eb.or([
+          eb('a.key', 'ilike', `%${term.replace(/[%_\\]/g, '\\$&')}%`),
+          sql<boolean>`to_tsvector('simple', v.title || ' ' || v.content_text) @@ plainto_tsquery('simple', ${term})`,
+        ]),
+      );
+    }
+    const total = await q.select((eb) => eb.fn.countAll<string>().as('n')).executeTakeFirstOrThrow();
+    const ids = await q.select(['a.id']).orderBy('a.key').limit(f.limit).offset(f.offset).execute();
+    const views = await this.viewsByIds(ctx, ids.map((r) => r.id));
+    return { total: Number(total.n), items: ids.map((r) => views.get(r.id)!) };
+  }
+
+  async versions(ctx: ProjectContext, key: string): Promise<ArtifactVersionView[]> {
+    const a = await this.db
+      .selectFrom('artifacts as a')
+      .innerJoin('item_types as t', 't.id', 'a.item_type_id')
+      .select(['a.id', 'a.key', 't.key as type_key'])
+      .where('a.project_id', '=', ctx.projectId)
+      .where('a.key', '=', key)
+      .executeTakeFirst();
+    if (!a) throw notFound(`artifact ${key}`);
+    const rows = await this.versionQuery().where('v.artifact_id', '=', a.id).orderBy('v.version_number', 'desc').execute();
+    return rows.map((v) => this.versionView(a, a.type_key, v));
+  }
+
+  async version(ctx: ProjectContext, key: string, n: number): Promise<ArtifactVersionView> {
+    const all = await this.versions(ctx, key);
+    const v = all.find((x) => x.versionNumber === n);
+    if (!v) throw notFound(`version ${n} of ${key}`);
+    return v;
+  }
+
+  // ------------------------------------------------------------------ writes
+
+  /** Allocate the next permanent key for a prefix. Counters never go back, so keys are never reused. */
+  private async allocateKey(trx: Tx, projectId: string, prefix: string): Promise<string> {
+    const row = await trx
+      .insertInto('id_counters')
+      .values({ project_id: projectId, prefix, last_value: 1 })
+      .onConflict((oc) => oc.columns(['project_id', 'prefix']).doUpdateSet({ last_value: sql`id_counters.last_value + 1` }))
+      .returning('last_value')
+      .executeTakeFirstOrThrow();
+    return `${prefix}-${String(row.last_value).padStart(4, '0')}`;
+  }
+
+  private assertStatus(type: LoadedItemType, status: string): void {
+    if (!type.definition.statuses.includes(status)) {
+      throw unprocessable(`status "${status}" is not valid for ${type.key}`, { allowed: type.definition.statuses });
+    }
+  }
+
+  private hashOf(type: LoadedItemType, f: VersionFields): string {
+    return artifactContentHash({ title: f.title, content: f.content, attributes: f.attributes, semanticKeys: semanticAttributeKeys(type.definition) });
+  }
+
+  /** Create an artifact (version 1) inside the caller's transaction. */
+  async createInTx(trx: Tx, ctx: ActorCtx, input: CreateArtifactInput): Promise<{ id: string; key: string }> {
+    const type = await this.itemTypes.getByKey(ctx.projectId, input.itemType, trx);
+    const status = input.status ?? type.definition.initialStatus;
+    this.assertStatus(type, status);
+    if (type.definition.lockedStatuses.includes(status) && !roleAllows(ctx.role, 'artifact.edit_locked')) {
+      throw forbidden(`only users who may edit locked items can create an artifact in status ${status}`);
+    }
+    const attrs = validateAttributes(type.definition, input.attributes ?? {});
+    if (!attrs.ok) throw unprocessable('invalid attributes', attrs.errors);
+    const fields: VersionFields = {
+      title: input.title,
+      content: input.content ?? EMPTY_DOC,
+      status,
+      priority: input.priority ?? null,
+      attributes: attrs.value,
+    };
+    const key = await this.allocateKey(trx, ctx.projectId, type.prefix);
+    const artifactId = randomUUID();
+    const versionId = randomUUID();
+    const hash = this.hashOf(type, fields);
+    // Version first: the artifact's head pointer must reference an existing version.
+    await trx
+      .insertInto('artifact_versions')
+      .values({
+        id: versionId,
+        artifact_id: artifactId,
+        version_number: 1,
+        item_type_schema_version: type.schemaVersion,
+        title: fields.title,
+        content: json(fields.content),
+        content_text: richTextToPlain(fields.content),
+        status: fields.status,
+        priority: fields.priority,
+        custom_attributes: json(fields.attributes),
+        content_hash: hash,
+        created_by: ctx.actorId,
+      })
+      .execute();
+    await trx
+      .insertInto('artifacts')
+      .values({
+        id: artifactId,
+        project_id: ctx.projectId,
+        key,
+        item_type_id: type.id,
+        current_version_id: versionId,
+        version_number: 1,
+        created_by: ctx.actorId,
+        updated_by: ctx.actorId,
+      })
+      .execute();
+    await this.audit.append(trx, {
+      projectId: ctx.projectId,
+      actorId: ctx.actorId,
+      action: 'artifact.created',
+      entityType: 'artifact',
+      entityId: key,
+      after: { itemType: type.key, ...auditSummary(1, fields, hash) },
+    });
+    return { id: artifactId, key };
+  }
+
+  async create(ctx: ActorCtx, input: CreateArtifactInput): Promise<ArtifactView> {
+    const { key } = await this.db.transaction().execute((trx) => this.createInTx(trx, ctx, input));
+    return this.get(ctx, key);
+  }
+
+  /**
+   * Update = append a new immutable version and move the head pointer, in one
+   * transaction with the audit entry. `expectedVersion` is the client's ETag.
+   */
+  async update(ctx: ActorCtx, key: string, expectedVersion: number, input: UpdateArtifactInput): Promise<ArtifactView> {
+    await this.db.transaction().execute(async (trx) => {
+      const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).forUpdate().executeTakeFirst();
+      if (!a) throw notFound(`artifact ${key}`);
+      if (a.deleted_at) throw conflict(`artifact ${key} is deleted`);
+      if (a.version_number !== expectedVersion) {
+        throw preconditionFailed(`artifact ${key} is at version ${a.version_number}, you edited version ${expectedVersion}`, { currentVersion: a.version_number });
+      }
+      const type = await this.itemTypes.getById(a.item_type_id, trx);
+      const cur = await trx.selectFrom('artifact_versions').selectAll().where('id', '=', a.current_version_id).executeTakeFirstOrThrow();
+      const locked = type.definition.lockedStatuses;
+      const nextStatus = input.status ?? cur.status;
+      this.assertStatus(type, nextStatus);
+      if ((locked.includes(cur.status) || locked.includes(nextStatus)) && !roleAllows(ctx.role, 'artifact.edit_locked')) {
+        throw forbidden(`${key} is ${locked.includes(cur.status) ? `locked in status ${cur.status}` : `moving into locked status ${nextStatus}`}`);
+      }
+      const prevAttrs = cur.custom_attributes;
+      const merged: Record<string, unknown> = { ...prevAttrs };
+      for (const [k, v] of Object.entries(input.attributes ?? {})) {
+        if (v === null) delete merged[k];
+        else merged[k] = v;
+      }
+      const attrs = validateAttributes(type.definition, merged, prevAttrs);
+      if (!attrs.ok) throw unprocessable('invalid attributes', attrs.errors);
+      const prev: VersionFields = {
+        title: cur.title,
+        content: cur.content as RichTextDoc,
+        status: cur.status,
+        priority: cur.priority as Priority | null,
+        attributes: prevAttrs,
+      };
+      const next: VersionFields = {
+        title: input.title ?? cur.title,
+        content: input.content ?? prev.content,
+        status: nextStatus,
+        priority: input.priority === undefined ? prev.priority : input.priority,
+        attributes: attrs.value,
+      };
+      if (canonicalJson(prev) === canonicalJson(next)) return; // no-op: no new version
+      const n = a.version_number + 1;
+      const versionId = randomUUID();
+      const hash = this.hashOf(type, next);
+      await trx
+        .insertInto('artifact_versions')
+        .values({
+          id: versionId,
+          artifact_id: a.id,
+          version_number: n,
+          item_type_schema_version: type.schemaVersion,
+          title: next.title,
+          content: json(next.content),
+          content_text: richTextToPlain(next.content),
+          status: next.status,
+          priority: next.priority,
+          custom_attributes: json(next.attributes),
+          content_hash: hash,
+          change_reason: input.reason ?? null,
+          created_by: ctx.actorId,
+        })
+        .execute();
+      await trx
+        .updateTable('artifacts')
+        .set({ current_version_id: versionId, version_number: n, updated_at: new Date(), updated_by: ctx.actorId })
+        .where('id', '=', a.id)
+        .execute();
+      const changed = (Object.keys(next) as (keyof VersionFields)[]).filter((k) => canonicalJson(prev[k]) !== canonicalJson(next[k]));
+      await this.audit.append(trx, {
+        projectId: ctx.projectId,
+        actorId: ctx.actorId,
+        action: 'artifact.updated',
+        entityType: 'artifact',
+        entityId: key,
+        before: auditSummary(a.version_number, prev, cur.content_hash.trim()),
+        after: { ...auditSummary(n, next, hash), changed, semanticChange: hash !== cur.content_hash.trim() },
+        reason: input.reason,
+      });
+    });
+    return this.get(ctx, key);
+  }
+
+  /**
+   * Soft delete. The key stays reserved forever and all versions are kept.
+   * An artifact still placed in a document must be removed from it first.
+   */
+  async softDeleteInTx(trx: Tx, ctx: ActorCtx, key: string, reason: string, expectedVersion?: number): Promise<void> {
+    const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).forUpdate().executeTakeFirst();
+    if (!a) throw notFound(`artifact ${key}`);
+    if (a.deleted_at) throw conflict(`artifact ${key} is already deleted`);
+    if (expectedVersion !== undefined && a.version_number !== expectedVersion) {
+      throw preconditionFailed(`artifact ${key} is at version ${a.version_number}`, { currentVersion: a.version_number });
+    }
+    const type = await this.itemTypes.getById(a.item_type_id, trx);
+    const cur = await trx.selectFrom('artifact_versions').select(['status', 'title']).where('id', '=', a.current_version_id).executeTakeFirstOrThrow();
+    if (type.definition.lockedStatuses.includes(cur.status) && !roleAllows(ctx.role, 'artifact.edit_locked')) {
+      throw forbidden(`${key} is locked in status ${cur.status}`);
+    }
+    const placed = await trx
+      .selectFrom('document_nodes as n')
+      .innerJoin('documents as d', 'd.id', 'n.document_id')
+      .select(['d.id', 'd.title'])
+      .where('n.artifact_id', '=', a.id)
+      .where('n.removed_at', 'is', null)
+      .where('d.deleted_at', 'is', null)
+      .execute();
+    if (placed.length) throw conflict(`${key} is still used in ${placed.length} document(s); remove it from them first`, { documents: placed });
+    const now = new Date();
+    await trx.updateTable('artifacts').set({ deleted_at: now, deleted_by: ctx.actorId, updated_at: now, updated_by: ctx.actorId }).where('id', '=', a.id).execute();
+    await this.audit.append(trx, {
+      projectId: ctx.projectId,
+      actorId: ctx.actorId,
+      action: 'artifact.deleted',
+      entityType: 'artifact',
+      entityId: key,
+      before: { versionNumber: a.version_number, title: cur.title, status: cur.status },
+      after: { deletedAt: now.toISOString() },
+      reason,
+    });
+  }
+
+  async softDelete(ctx: ActorCtx, key: string, reason: string, expectedVersion?: number): Promise<ArtifactView> {
+    await this.db.transaction().execute((trx) => this.softDeleteInTx(trx, ctx, key, reason, expectedVersion));
+    return this.get(ctx, key);
+  }
+}
