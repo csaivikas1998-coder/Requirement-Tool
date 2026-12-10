@@ -293,10 +293,10 @@ A link always goes **from the lower-level item to the higher-level one**. So you
 1. In the document view, click the blue ID of the *From* item (for example **SYS-0001**). A side panel opens on the right.
 2. Click the **Links** tab.
 3. Under **Add a link**, open the drop-down that says *choose a link type…* and pick the link type from the **first group** (*This item is the lower level*): `satisfies`, `verifies` or `mitigates`.
-4. The box below opens a list of all items with their ID and title, grouped by type. Click the *To* item (for example `STK-0001`). To find it faster, type part of its ID or title, or pick a type in the **All types** drop-down.
+4. In the drop-down on the left, choose the *To* item's type (for example *Stakeholder Requirement*). The box next to it lists the IDs of that type with their titles: click the *To* item (for example `STK-0001`). You can also type part of the ID or title to narrow the list.
 5. Click **Link**.
 
-![Adding a link from SYS-0001: after choosing derives from, the list of items opens, grouped by type](worked-example-images/d-add-link.png)
+![Adding a link from SYS-0001: link type derives from, item type Stakeholder Requirement, and the list of STK IDs](worked-example-images/d-add-link.png)
 
 The link appears under **Upstream** in the panel. You can then click the next blue ID in the document; the panel switches to that item and stays on the Links tab.
 

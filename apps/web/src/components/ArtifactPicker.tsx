@@ -33,7 +33,7 @@ export function ArtifactPicker({
   exclude?: Set<string>;
   disabled?: boolean;
   placeholder?: string;
-  /** When this changes (and is set), the list opens and takes focus. */
+  /** When this changes (and is set), the item-type drop-down takes focus. */
   autoOpenKey?: string;
 }) {
   const P = project.key;
@@ -44,6 +44,7 @@ export function ArtifactPicker({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const typeRef = useRef<HTMLSelectElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -61,10 +62,7 @@ export function ArtifactPicker({
   const shown = options.slice(0, MAX_SHOWN);
 
   useEffect(() => {
-    if (autoOpenKey && !disabled) {
-      setOpen(true);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
+    if (autoOpenKey && !disabled) requestAnimationFrame(() => typeRef.current?.focus());
   }, [autoOpenKey, disabled]);
   useEffect(() => setActive(0), [q, typeFilter]);
   useEffect(() => {
@@ -104,6 +102,27 @@ export function ArtifactPicker({
   return (
     <div className="picker grow" ref={boxRef}>
       <div className="picker-inputs">
+        <select
+          ref={typeRef}
+          value={typeFilter}
+          onChange={(e) => {
+            setTypeFilter(e.target.value);
+            // Pick the type first, then the list shows only IDs of that type.
+            if (value && e.target.value && value.itemType !== e.target.value) onChange(null);
+            setOpen(true);
+            requestAnimationFrame(() => inputRef.current?.focus());
+          }}
+          disabled={disabled}
+          title="Item type of the other item"
+          aria-label="Item type"
+        >
+          <option value="">All item types</option>
+          {typeOrder.map((k) => (
+            <option key={k} value={k}>
+              {typeName(k)}
+            </option>
+          ))}
+        </select>
         {value && !open ? (
           <button
             type="button"
@@ -136,14 +155,6 @@ export function ArtifactPicker({
             onKeyDown={onKey}
           />
         )}
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} disabled={disabled} title="Only show items of one type" aria-label="Item type">
-          <option value="">All types</option>
-          {typeOrder.map((k) => (
-            <option key={k} value={k}>
-              {typeName(k)}
-            </option>
-          ))}
-        </select>
       </div>
       {open && !disabled && (
         <ul className="picker-list card" id="artifact-picker-list" role="listbox" ref={listRef}>

@@ -100,10 +100,7 @@ label:has(input[type='checkbox']) { flex-direction: row; align-items: center; }
 
 .grid-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
 .grid-toolbar { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-.column-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 24px; margin: 8px 10px; }
-.column-picker .picker-note { grid-column: 1 / -1; margin: 0 0 4px; }
-.column-picker label.freeze { font-size: 12px; white-space: nowrap; color: var(--muted); }
-.column-picker .picker-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 1px dotted #eef0f3; }
+.column-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; margin: 8px 10px; }
 .grid-scroll { overflow: auto; max-height: calc(100vh - 230px); }
 table.grid { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--panel); }
 table.grid th, table.grid td { border-bottom: 1px solid var(--border); border-right: 1px solid #eef0f3; padding: 5px 8px; text-align: left; vertical-align: top; }
@@ -244,7 +241,7 @@ table.grid .fill-handle { position: absolute; right: -1px; bottom: -1px; width: 
 .picker { position: relative; min-width: 0; }
 .picker-inputs { display: flex; gap: 6px; }
 .picker-inputs input, .picker-inputs .picker-value { flex: 1; min-width: 0; }
-.picker-inputs select { flex: 0 0 auto; max-width: 45%; }
+.picker-inputs select { flex: 0 1 auto; max-width: 48%; }
 .picker-value { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
 .picker-value .caret { margin-left: auto; color: var(--muted); }
 .picker-list { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 30; max-height: 320px; overflow: auto; list-style: none; margin: 0; padding: 4px 0; box-shadow: 0 6px 20px rgba(16, 24, 40, 0.15); }
@@ -253,3 +250,10 @@ table.grid .fill-handle { position: absolute; right: -1px; bottom: -1px; width: 
 .picker-option { display: flex; gap: 8px; align-items: baseline; padding: 4px 10px; cursor: pointer; }
 .picker-option.active { background: var(--accent-soft); }
 .picker-option .picker-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.grid th { position: relative; }
+table.grid thead th { position: sticky; }
+table.grid td { overflow-wrap: anywhere; }
+table.grid th .col-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 5; }
+table.grid th .col-resize:hover, body.col-resizing table.grid th .col-resize:active { background: var(--accent); opacity: 0.35; }
+table.grid tr.filters th .col-resize { display: none; }
+body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none; }
