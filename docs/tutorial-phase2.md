@@ -11,7 +11,6 @@ If you already have the app from part 1, stop both Terminal windows (Ctrl+C), th
 ```bash
 git pull
 pnpm install
-pnpm --filter @rm/domain build
 ```
 
 Start `pnpm demo:api` and `pnpm demo:web` again as before. The server upgrades your database on start and gives your existing projects the standard link types. Nothing you already wrote changes.

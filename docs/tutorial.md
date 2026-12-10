@@ -44,7 +44,6 @@ Then download the app and prepare it:
 git clone https://github.com/csaivikas1998-coder/Requirement-Tool.git
 cd Requirement-Tool
 pnpm install
-pnpm --filter @rm/domain build
 ```
 
 The repository is private, so `git clone` asks you to sign in to GitHub. Running `gh auth login` first, or using GitHub Desktop, is the easiest way.
