@@ -1,4 +1,4 @@
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { ProjectView } from '@rm/domain';
 import { useDocument } from '../useDocument';
 import { DocumentView } from '../components/DocumentView';
@@ -28,6 +28,10 @@ export function DocumentPage({ project }: { project: ProjectView }) {
             {state.rows.length} items · structure version {d.versionNumber}
           </span>
         </div>
+        <div className="row">
+        <Link className="button-link" to={`/p/${project.key}/d/${docId}/baselines`} title="Freeze, view and compare snapshots of this document">
+          Baselines
+        </Link>
         <div className="segmented" role="tablist">
           <button role="tab" aria-selected={mode === 'doc'} className={mode === 'doc' ? 'active' : ''} onClick={() => setMode('doc')}>
             Document
@@ -35,6 +39,7 @@ export function DocumentPage({ project }: { project: ProjectView }) {
           <button role="tab" aria-selected={mode === 'grid'} className={mode === 'grid' ? 'active' : ''} onClick={() => setMode('grid')}>
             Grid
           </button>
+        </div>
         </div>
       </div>
       {mode === 'doc' ? <DocumentView state={state} /> : <GridView state={state} docId={docId} />}

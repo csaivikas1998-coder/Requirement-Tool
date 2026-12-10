@@ -43,9 +43,11 @@ function Block({ state, row, onEdit, onAdd }: { state: DocumentState; row: Docum
   const a = row.artifact;
   const presentation = state.typesByKey.get(a.itemType)?.definition.presentation ?? 'requirement';
   const canEdit = state.canEditRow(row);
-  const open = () => setParams((p) => {
+  const open = (tab?: string) => setParams((p) => {
     const n = new URLSearchParams(p);
     n.set('artifact', a.key);
+    if (tab) n.set('tab', tab);
+    else n.delete('tab');
     return n;
   });
   let body: React.ReactNode;
@@ -62,11 +64,21 @@ function Block({ state, row, onEdit, onAdd }: { state: DocumentState; row: Docum
     body = (
       <div className={`ld-req ${a.locked ? 'locked' : ''}`}>
         <div className="ld-req-head">
-          <button className="key link" onClick={open} title="Open details and history">
+          <button className="key link" onClick={() => open()} title="Open details and history">
             {a.key}
           </button>
           <strong>{a.title}</strong>
           <span className="spacer" />
+          {row.links.suspect > 0 && (
+            <button className="badge suspect-badge" onClick={() => open('links')} title="Linked items changed since these links were last reviewed">
+              ⚠ {row.links.suspect} suspect
+            </button>
+          )}
+          {row.links.outgoing + row.links.incoming > 0 && (
+            <button className="badge" onClick={() => open('links')} title={`${row.links.outgoing} upstream, ${row.links.incoming} downstream links`}>
+              🔗 {row.links.outgoing + row.links.incoming}
+            </button>
+          )}
           {row.usageCount > 1 && <span className="badge" title="This artifact is reused in other documents">reused ×{row.usageCount}</span>}
           {a.priority && <span className={`badge prio-${a.priority}`}>{a.priority}</span>}
           <span className="badge status">{a.status}</span>
@@ -120,7 +132,7 @@ function Block({ state, row, onEdit, onAdd }: { state: DocumentState; row: Docum
             <RemoveButton state={state} row={row} />
           </>
         )}
-        <button onClick={open}>Details</button>
+        <button onClick={() => open()}>Details</button>
         <span className="muted small" title="Artifact version">
           v{a.versionNumber}
         </span>

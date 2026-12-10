@@ -21,7 +21,7 @@ type CellEditor =
   | { kind: 'boolean'; toPatch: (v: boolean | null) => UpdateArtifactInput }
   | { kind: 'multi'; options: string[]; toPatch: (v: string[] | null) => UpdateArtifactInput };
 
-const DEFAULT_VISIBLE = ['outline', 'key', 'title', 'type', 'status', 'priority', 'text'];
+const DEFAULT_VISIBLE = ['outline', 'key', 'title', 'type', 'status', 'priority', 'links', 'suspect', 'text', '__p2'];
 
 function display(v: unknown): string {
   if (v === undefined || v === null) return '';
@@ -55,7 +55,10 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
   const storageKey = `rm.grid.columns.${docId}`;
   const [visible, setVisible] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(storageKey) ?? 'null') ?? DEFAULT_VISIBLE;
+      const saved: string[] | null = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
+      if (!saved) return DEFAULT_VISIBLE;
+      // Column choices saved before Phase 2 get the new Links and Suspect columns once.
+      return saved.includes('__p2') ? saved : [...saved, 'links', 'suspect', '__p2'];
     } catch {
       return DEFAULT_VISIBLE;
     }
@@ -97,6 +100,8 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
         value: (r) => r.artifact.priority,
         editor: () => ({ kind: 'select', options: [...PRIORITIES], allowEmpty: true, toPatch: (v) => ({ priority: (v as UpdateArtifactInput['priority']) ?? null }) }),
       },
+      { id: 'links', label: 'Links', width: 70, value: (r) => r.links.outgoing + r.links.incoming || '' },
+      { id: 'suspect', label: 'Suspect', width: 80, value: (r) => (r.links.suspect ? `⚠ ${r.links.suspect}` : '') },
       { id: 'text', label: 'Text', width: 360, value: (r) => r.artifact.contentText },
       { id: 'version', label: 'Ver.', width: 60, value: (r) => r.artifact.versionNumber },
       { id: 'updated', label: 'Updated', width: 160, value: (r) => new Date(r.artifact.createdAt).toLocaleString() },
@@ -130,7 +135,7 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
   );
 
   const toggleColumn = (id: string) => {
-    const next = visible.includes(id) ? visible.filter((v) => v !== id) : columns.map((c) => c.id).filter((c) => c === id || visible.includes(c));
+    const next = [...(visible.includes(id) ? visible.filter((v) => v !== id) : columns.map((c) => c.id).filter((c) => c === id || visible.includes(c))).filter((v) => v !== '__p2'), '__p2'];
     setVisible(next);
     localStorage.setItem(storageKey, JSON.stringify(next));
   };
@@ -194,9 +199,17 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                     return (
                       <td
                         key={c.id}
-                        className={`${ed ? 'editable' : ''} col-${c.id.replace(':', '-')}`}
+                        className={`${ed ? 'editable' : ''} col-${c.id.replace(':', '-')} ${c.id === 'suspect' && r.links.suspect ? 'suspect-cell' : ''}`}
                         style={c.id === 'title' ? { paddingLeft: 8 + r.depth * 18 } : undefined}
-                        onDoubleClick={() => (ed ? setEditing({ nodeId: r.nodeId, col: c.id }) : c.id === 'text' ? setParams({ view: 'grid', artifact: r.artifact.key }) : undefined)}
+                        onDoubleClick={() =>
+                          ed
+                            ? setEditing({ nodeId: r.nodeId, col: c.id })
+                            : c.id === 'text'
+                              ? setParams({ view: 'grid', artifact: r.artifact.key })
+                              : c.id === 'links' || c.id === 'suspect'
+                                ? setParams({ view: 'grid', artifact: r.artifact.key, tab: 'links' })
+                                : undefined
+                        }
                       >
                         {isEditing && ed ? (
                           <CellInput editor={ed} value={c.value(r)} onCommit={(p) => commit(r, p)} onCancel={() => setEditing(null)} />

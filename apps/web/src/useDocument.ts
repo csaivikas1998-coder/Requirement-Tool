@@ -20,6 +20,8 @@ export function useDocument(project: ProjectView, docId: string) {
     onSettled: (a) => {
       void refresh();
       if (a) void qc.invalidateQueries({ queryKey: ['artifact', P, a.key] });
+      // A semantic edit can make links suspect anywhere in the project.
+      for (const k of ['artifactLinks', 'links', 'impact', 'coverage', 'matrix']) void qc.invalidateQueries({ queryKey: [k, P] });
     },
   });
 
