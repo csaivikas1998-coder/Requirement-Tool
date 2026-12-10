@@ -96,6 +96,16 @@ In the sidebar, under **Documents**, type `AEB Requirements Specification` in th
 - Otherwise, **hover** over an item and a row of buttons appears under it. **+ Child** (only on headings) adds a new item *inside* that heading, at the end of its section. **+ After** adds a new item *after* it at the same level.
 - In the add form, choose the **item type** in the second drop-down, type the **Title**, and (for everything except headings) type the statement in the big text box below. Then click **Add**.
 - When you add under a heading, the form pre-selects *System Requirement*. Always check the type drop-down before you click **Add**.
+- Just above the **Add** button the form tells you the ID the new item will get, for example *This system requirement will get the ID SYS-0002*. Check it against the "ID you will get" column in the tables below.
+
+### If an ID comes out different
+
+The IDs in this exercise assume a **fresh project** where you add the items exactly in the order given. Each type counts on its own (STK-0001, STK-0002 …, SYS-0001 …), so a mistake only shifts the numbers of that one type. You can put numbering right as long as you have **not yet created a baseline** (Part 6):
+
+- **You created an item with the wrong type** (for example a System Requirement where you wanted a Heading): hover over it, click **Remove**, write a reason, tick **Also delete artifacts not used in any other document**, and click **Remove**. If it was the newest item of that type, its number is freed and the next item gets it again. Then add the correct item.
+- **A number was skipped or is in the wrong order**: open the item (click its blue ID), and on the **Details** tab click **Change ID** (admins only) to give it the ID from the tables.
+
+After the first baseline the IDs are frozen for good, so do this before Part 6.
 
 ### The structure you are building
 
@@ -148,11 +158,13 @@ On **Stakeholder needs**, click **+ Child** three times, once for each row. Item
 | # | Where | Button | Item type | Title |
 | --- | --- | --- | --- | --- |
 | 1 | on **Stakeholder needs** | + After | Heading | `System requirements` |
-| 2 | on **System requirements** | + Child | Heading (change the type from System Requirement!) | `Detection` |
+| 2 | on **System requirements** | + Child | Heading (change the type from System Requirement! The line above **Add** should now say it will get a **HDG** ID) | `Detection` |
 | 3 | on **Detection** | + After | Heading | `Warning` |
 | 4 | on **Warning** | + After | Heading | `Braking` |
 
 **You should see:** *3 System requirements* with three smaller sub-headings *3.1 DETECTION*, *3.2 WARNING*, *3.3 BRAKING*.
+
+> If *Detection* came out as a system requirement (SYS-0001) instead of a heading, see [If an ID comes out different](#if-an-id-comes-out-different) above: remove it, which frees SYS-0001 again, and add it once more as a Heading.
 
 ### Step 2.4: The system requirements
 
@@ -419,6 +431,8 @@ Change the **Rows** and **Columns** drop-downs to look at other pairs, for examp
 ## Part 6. Freeze version 1.0 (baseline)
 
 You are about to send this specification to the brake supplier, so freeze it.
+
+> **Check the IDs first.** The first baseline of a project also **publishes** it: from then on item IDs are frozen, nobody can change them, and a deleted ID is never given out again. Compare your IDs with the [quick reference](#quick-reference-all-the-data-in-one-place) at the bottom and fix any difference now (see [If an ID comes out different](#if-an-id-comes-out-different)).
 
 1. Open the document (sidebar → *AEB Requirements Specification*) and click **Baselines** (top right).
 2. Name: `v1.0`. Description: `First complete draft, sent to the brake supplier`.
