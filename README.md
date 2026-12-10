@@ -47,13 +47,13 @@ The repository is private, so `git clone` asks you to sign in to GitHub. Running
 Then start the app in two Terminal windows, both opened in the `Requirement-Tool` folder:
 
 ```bash
-# Window 1: the API (creates the database tables on first start)
-cd apps/api && AUTH_MODE=dev pnpm dev
+# Window 1: the API with development sign-in (creates the database tables on first start)
+cd ~/Requirement-Tool && pnpm demo:api
 ```
 
 ```bash
 # Window 2: the web app
-cd apps/web && pnpm dev
+cd ~/Requirement-Tool && pnpm demo:web
 ```
 
 Open http://localhost:5173 and sign in with any username, for example `coca`. Development sign-in has no password, so only use it on your own machine. To try roles, sign in as a second user in a private window, then add that user under **Members**.

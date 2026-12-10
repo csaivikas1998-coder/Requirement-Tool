@@ -9,7 +9,8 @@
     "start": "node dist/main.js",
     "dev": "tsc -p tsconfig.build.json && node --enable-source-maps dist/main.js",
     "db:migrate": "node dist/db/migrate-cli.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:demo": "tsc -p tsconfig.build.json && AUTH_MODE=dev node --enable-source-maps dist/main.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

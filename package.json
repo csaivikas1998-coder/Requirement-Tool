@@ -10,7 +10,11 @@
     "typecheck": "pnpm -r run typecheck",
     "db:migrate": "pnpm --filter @rm/api run db:migrate",
     "dev:api": "pnpm --filter @rm/api run dev",
-    "dev:web": "pnpm --filter @rm/web run dev"
+    "dev:web": "pnpm --filter @rm/web run dev",
+    "demo:api": "pnpm --filter @rm/api run dev:demo",
+    "demo:web": "pnpm --filter @rm/web run dev"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
