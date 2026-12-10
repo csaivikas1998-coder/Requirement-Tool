@@ -86,6 +86,9 @@ export const api = {
   createArtifact: (key: string, input: CreateArtifactInput) => call<ArtifactView>('POST', `${p(key)}/artifacts`, input),
   updateArtifact: (key: string, artifactKey: string, version: number, input: UpdateArtifactInput) =>
     call<ArtifactView>('PATCH', `${p(key)}/artifacts/${artifactKey}`, input, version),
+  renumberArtifact: (key: string, artifactKey: string, newKey: string, reason: string) =>
+    call<ArtifactView>('POST', `${p(key)}/artifacts/${artifactKey}/renumber`, { newKey, reason }),
+  retiredKeys: (key: string) => call<{ keys: string[] }>('GET', `${p(key)}/artifacts/retired`),
   deleteArtifact: (key: string, artifactKey: string, reason: string) => call<ArtifactView>('DELETE', `${p(key)}/artifacts/${artifactKey}`, { reason }),
   versions: (key: string, artifactKey: string) => call<ArtifactVersionView[]>('GET', `${p(key)}/artifacts/${artifactKey}/versions`),
 

@@ -25,6 +25,9 @@ export function BaselinesPage({ project }: { project: ProjectView }) {
       setName('');
       setDescription('');
       void qc.invalidateQueries({ queryKey: ['baselines', P, docId] });
+      // The first baseline publishes the project and freezes IDs.
+      void qc.invalidateQueries({ queryKey: ['project', P] });
+      void qc.invalidateQueries({ queryKey: ['itemTypes', P] });
     },
     onError: (e: Error) => toast(e.message),
   });
@@ -54,6 +57,12 @@ export function BaselinesPage({ project }: { project: ProjectView }) {
           }}
         >
           <strong>Create a baseline of the current document</strong>
+          {!project.publishedAt && (
+            <p className="warn small">
+              This is the project's first baseline, so it also <b>publishes</b> the project. From then on item IDs are frozen: an admin can no longer
+              change them, new items continue the numbering, and the ID of any item deleted later is retired for good.
+            </p>
+          )}
           <div className="row">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. v1.0 or Design review 1" />
             <input className="grow" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description (optional)" />

@@ -159,7 +159,12 @@ function RemoveButton({ state, row }: { state: DocumentState; row: DocumentRowVi
       <p className="small">
         Remove {row.artifact.key} {kids ? `and the items under it ` : ''}from this document.
       </p>
-      <p className="muted small">IDs are permanent: {row.artifact.key} stays reserved even if deleted, and no other item is renumbered.</p>
+      <p className="muted small">
+        No other item is renumbered.{' '}
+        {state.project.publishedAt
+          ? `If you also delete ${row.artifact.key}, its ID is retired for good.`
+          : "Until the project's first baseline, a deleted item's number can be given out again."}
+      </p>
       <input autoFocus placeholder="Reason (required, goes to the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} />
       {state.can.deleteArtifacts && (
         <label className="small">
@@ -240,6 +245,7 @@ function AddItem({
   // Headings are just a title; every other type gets its statement written in the same step.
   const wantsText = state.typesByKey.get(itemType)?.definition.presentation !== 'heading';
   const nextKey = state.typesByKey.get(itemType)?.nextKey;
+  const published = !!state.project.publishedAt;
   const typeName = (state.typesByKey.get(itemType)?.definition.name ?? 'item').toLowerCase();
   if (!alwaysOpen) return null;
   return (
@@ -287,8 +293,10 @@ function AddItem({
       </div>
       {mode === 'new' && nextKey && (
         <p className="muted small add-next-id">
-          This {typeName} will get the ID <b>{nextKey}</b>. IDs are given by the tool, numbered per project, and permanent: a number is never reused or
-          renumbered, even if the item is deleted later.
+          This {typeName} will get the ID <b>{nextKey}</b>. IDs are given by the tool and numbered per project.{' '}
+          {published
+            ? 'The project is published, so IDs are frozen and a deleted ID is never given out again.'
+            : "Until the project's first baseline, an admin can still change IDs (item panel → Change ID)."}
         </p>
       )}
       {mode === 'new' && wantsText && (

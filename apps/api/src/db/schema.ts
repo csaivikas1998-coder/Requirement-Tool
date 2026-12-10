@@ -24,6 +24,8 @@ export interface ProjectsTable {
   updated_at: Timestamp;
   deleted_at: Date | null;
   deleted_by: string | null;
+  /** Set by the database when the first baseline is created. IDs are frozen from then on. */
+  published_at: Date | null;
 }
 
 export interface ProjectMembersTable {

@@ -64,7 +64,10 @@ describe('artifact versions are immutable', () => {
 
   it('the database keeps artifact identity and head pointer consistent', async () => {
     await withSql(async (c) => {
-      await expect(c.query(`UPDATE artifacts SET key = 'SYS-9999' WHERE key = 'SYS-0001'`)).rejects.toThrow(/immutable/);
+      const pid = (await c.query('SELECT id FROM projects WHERE key = $1', [P])).rows[0].id;
+      // Keys can change only before publication, and always keep the item type's prefix (numbering.test.ts covers the rest).
+      await expect(c.query(`UPDATE artifacts SET key = 'STK-9999' WHERE project_id = $1 AND key = 'SYS-0001'`, [pid])).rejects.toThrow(/item type prefix/);
+      await expect(c.query(`UPDATE artifacts SET project_id = gen_random_uuid() WHERE project_id = $1 AND key = 'SYS-0001'`, [pid])).rejects.toThrow(/immutable/);
       await expect(c.query(`UPDATE artifacts SET version_number = 7 WHERE key = 'SYS-0001'`)).rejects.toThrow(/advance by one/);
       // Point the head at version 1 while claiming version 2.
       await expect(
@@ -73,13 +76,12 @@ describe('artifact versions are immutable', () => {
            WHERE v.artifact_id = a.id AND v.version_number = 1 AND a.key = 'SYS-0001'`,
         ),
       ).rejects.toThrow(/head must point/);
-      await expect(c.query(`UPDATE id_counters SET last_value = 0`)).rejects.toThrow(/only move forward/);
     });
   });
 });
 
 describe('soft delete', () => {
-  it('keeps the key reserved, keeps history, and never reuses the number', async () => {
+  it('keeps history, and before publication frees the highest number', async () => {
     const a = await admin.post(`/api/v1/projects/${P}/artifacts`, { itemType: 'SystemReq', title: 'Temporary' }).expect(201);
     await admin.delete(`/api/v1/projects/${P}/artifacts/${a.body.key}`, {}).expect(400); // reason is mandatory
     const del = await admin.delete(`/api/v1/projects/${P}/artifacts/${a.body.key}`, { reason: 'duplicate' }).expect(200);
@@ -97,7 +99,9 @@ describe('soft delete', () => {
 
     const next = await admin.post(`/api/v1/projects/${P}/artifacts`, { itemType: 'SystemReq', title: 'Next' }).expect(201);
     const n = (k: string) => Number(k.split('-')[1]);
-    expect(n(next.body.key)).toBe(n(a.body.key) + 1);
+    // The project has no baseline yet, so the deleted item's number is given out again
+    // (after publication it is retired instead: see numbering.test.ts).
+    expect(n(next.body.key)).toBe(n(a.body.key));
   });
 });
 

@@ -55,7 +55,12 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
       {a && (
         <>
           <h2>{a.title}</h2>
-          {a.deletedAt && <p className="warn">Deleted {new Date(a.deletedAt).toLocaleString()}. The ID stays reserved and its history is kept. IDs are never reused, and other items are not renumbered.</p>}
+          {a.deletedAt && (
+            <p className="warn">
+              Deleted {new Date(a.deletedAt).toLocaleString()}. Its history is kept, and other items were not renumbered.{' '}
+              {project.publishedAt ? 'The project is published, so this ID is retired and will never be given to another item.' : 'The project is not published yet, so this number can be given to a new item.'}
+            </p>
+          )}
           <div className="tabs">
             {(['details', 'links', 'impact', 'history', 'audit'] as const).map((t) => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
@@ -117,6 +122,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
               ) : (
                 <p className="muted small">Not placed in any document.</p>
               )}
+              {!a.deletedAt && <RenumberForm project={project} artifactKey={a.key} />}
               {!a.deletedAt && project.myPermissions.includes('artifact.delete') && !a.documents?.length && (
                 <form
                   className="danger-zone"
@@ -125,7 +131,12 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                     del.mutate();
                   }}
                 >
-                  <p className="muted small">The ID {a.key} stays reserved after deletion: it is never given to another item, and no other item is renumbered.</p>
+                  <p className="muted small">
+                    No other item is renumbered.{' '}
+                    {project.publishedAt
+                      ? `The project is published, so ${a.key} is retired after deletion and never given to another item.`
+                      : `Until the project's first baseline, a deleted number can be given out again.`}
+                  </p>
                   <input placeholder="Reason for deletion" value={reason} onChange={(e) => setReason(e.target.value)} />
                   <button className="danger" disabled={!reason.trim()}>
                     Delete artifact
@@ -170,5 +181,67 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
         </>
       )}
     </aside>
+  );
+}
+
+/** Change an item's ID: admins only, until the project's first baseline. */
+function RenumberForm({ project, artifactKey }: { project: ProjectView; artifactKey: string }) {
+  const P = project.key;
+  const qc = useQueryClient();
+  const [, setParams] = useSearchParams();
+  const [open, setOpen] = useState(false);
+  const [newKey, setNewKey] = useState(artifactKey);
+  const [reason, setReason] = useState('');
+  const go = useMutation({
+    mutationFn: () => api.renumberArtifact(P, artifactKey, newKey.trim().toUpperCase(), reason.trim()),
+    onSuccess: (a) => {
+      setOpen(false);
+      for (const k of ['tree', 'artifacts', 'itemTypes', 'artifact', 'links', 'artifactLinks', 'coverage', 'matrix', 'audit']) void qc.invalidateQueries({ queryKey: [k, P] });
+      setParams((p) => {
+        const n = new URLSearchParams(p);
+        n.set('artifact', a.key);
+        return n;
+      });
+    },
+  });
+  if (project.publishedAt) {
+    return <p className="muted small">IDs are frozen: the project was published with its first baseline on {new Date(project.publishedAt).toLocaleDateString()}.</p>;
+  }
+  if (!project.myPermissions.includes('artifact.renumber')) {
+    return <p className="muted small">Until the project's first baseline, a project admin can change this ID.</p>;
+  }
+  if (!open) {
+    return (
+      <p className="small">
+        <button onClick={() => setOpen(true)}>Change ID</button> <span className="muted">Possible until the project's first baseline.</span>
+      </p>
+    );
+  }
+  return (
+    <form
+      className="card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        go.mutate();
+      }}
+    >
+      <p className="small">
+        Give {artifactKey} a new number. The prefix stays the same, and no other item may already have the new ID. The item keeps its history, links
+        and places in documents. The change is recorded in the audit log.
+      </p>
+      <div className="row">
+        <input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="e.g. SYS-0001" />
+        <input className="grow" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required, goes to the audit log)" />
+      </div>
+      {go.error && <p className="error small">{(go.error as Error).message}</p>}
+      <div className="row">
+        <button className="primary" disabled={!reason.trim() || !newKey.trim() || newKey.trim().toUpperCase() === artifactKey || go.isPending}>
+          Change ID
+        </button>
+        <button type="button" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

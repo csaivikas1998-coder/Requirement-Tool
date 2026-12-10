@@ -21,6 +21,11 @@ export interface ProjectView {
   description: string | null;
   createdAt: string;
   versionNumber: number;
+  /**
+   * When the project was published (its first baseline). Before that an admin can
+   * change item IDs; from then on IDs are frozen and deleted IDs are retired.
+   */
+  publishedAt: string | null;
   myRole: Role | null;
   myPermissions: Permission[];
 }

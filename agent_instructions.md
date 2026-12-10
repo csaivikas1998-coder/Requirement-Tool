@@ -31,7 +31,7 @@ Every schema, API endpoint, and UI feature must respect these non-negotiable dom
 ### 3.1 Entities
 1. **Project & Space:** Top-level isolation boundary. Projects define custom item types, attribute schemas, link types, and workflow state machines.
 2. **Artifact / Work Item (Atomic Object):**
-   - Must have a **permanent, human-readable, immutable Key/ID** (e.g., `SYS-0042`, `SW-1089`) that is never reused even after soft-deletion.
+   - Must have a **human-readable Key/ID** (e.g., `SYS-0042`, `SW-1089`), numbered per project and per item type prefix. Until the project is first published (its first baseline), only a project Admin may change an ID, with a uniqueness check and an audit entry. From publication on, IDs are frozen: new items continue the numbering, existing IDs can never be altered, and the ID of a deleted item is retired and never reused.
    - Must have an `item_type` (e.g., `Heading`, `Information`, `StakeholderReq`, `SystemReq`, `SoftwareReq`, `TestCase`, `Risk`, `ChangeRequest`).
    - Stores structured `content` (rich text/ProseMirror JSON or Markdown + embedded tables/images/LaTeX), `status`, `priority`, `custom_attributes` (JSONB validated against project schema), and `content_hash` (SHA-256 of canonical semantic fields).
 3. **Document / Module (Hierarchical Tree):**

@@ -10,7 +10,7 @@ New to the tool? Start with the step-by-step [tutorial](docs/tutorial.md).
 
 - Projects with members and four roles (admin, author, reviewer, viewer).
 - Custom item types per project with typed attributes, statuses and locked statuses. Schemas can only grow, so history always stays valid.
-- Artifacts with permanent IDs (`SYS-0042`) that are never reused, rich-text bodies, and an immutable version for every change.
+- Artifacts with human-readable IDs (`SYS-0042`), numbered per project. An admin can correct IDs until the project's first baseline; from then on they are frozen and deleted IDs are never reused. Rich-text bodies and an immutable version for every change.
 - Documents as ordered trees of artifacts, with a **document view** (LiveDoc style, inline TipTap editing) and a **grid view** (hierarchical table, column picker, filters, inline cell editing). Artifacts can be reused across documents.
 - Optimistic locking on every update (`If-Match` / `ETag`).
 - A tamper-evident, hash-chained audit log of every change, with a verify button.

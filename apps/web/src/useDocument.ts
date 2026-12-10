@@ -92,7 +92,7 @@ export function useDocument(project: ProjectView, docId: string) {
   };
   const canEditRow = (row: DocumentRowView) => project.myPermissions.includes('artifact.edit') && (!row.artifact.locked || can.editLocked);
 
-  return { tree, itemTypes, rows, typesByKey, updateArtifact, addNode, moveNode, removeNode, moves, can, canEditRow, childrenOf };
+  return { project, tree, itemTypes, rows, typesByKey, updateArtifact, addNode, moveNode, removeNode, moves, can, canEditRow, childrenOf };
 }
 
 export type DocumentState = ReturnType<typeof useDocument>;

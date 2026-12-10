@@ -169,7 +169,7 @@ export class ProjectsService {
   }
 
   private view(
-    r: { id: string; key: string; name: string; description: string | null; created_at: Date; version_number: number },
+    r: { id: string; key: string; name: string; description: string | null; created_at: Date; version_number: number; published_at: Date | null },
     role: Role | null,
   ): ProjectView {
     return {
@@ -179,6 +179,7 @@ export class ProjectsService {
       description: r.description,
       createdAt: r.created_at.toISOString(),
       versionNumber: r.version_number,
+      publishedAt: r.published_at ? r.published_at.toISOString() : null,
       myRole: role,
       myPermissions: permissionsFor(role),
     };

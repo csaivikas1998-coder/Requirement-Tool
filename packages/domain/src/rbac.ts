@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   'artifact.edit',
   'artifact.edit_locked', // edit artifacts whose status is a locked status
   'artifact.delete',
+  'artifact.renumber', // change an item's ID, only before the project is published
   'document.create',
   'document.edit', // structure and metadata
   'document.delete',
