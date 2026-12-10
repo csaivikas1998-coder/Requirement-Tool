@@ -133,6 +133,81 @@ export interface AuditEventsTable {
   hash: string;
 }
 
+export interface LinkTypesTable {
+  id: Generated<string>;
+  project_id: string;
+  key: string;
+  name: string;
+  reverse_name: string;
+  description: string | null;
+  suspect_on_source_change: boolean;
+  suspect_on_target_change: boolean;
+  retired: Generated<boolean>;
+  version_number: Generated<number>;
+  created_at: Timestamp;
+  created_by: string;
+  updated_at: Timestamp;
+}
+
+export interface LinksTable {
+  id: Generated<string>;
+  project_id: string;
+  link_type_id: string;
+  source_id: string;
+  target_id: string;
+  source_version_id: string;
+  source_content_hash: string;
+  target_version_id: string;
+  target_content_hash: string;
+  is_suspect: Generated<boolean>;
+  suspect_since: Date | null;
+  version_number: Generated<number>;
+  created_at: Timestamp;
+  created_by: string;
+  updated_at: Timestamp;
+  updated_by: string;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+export interface BaselinesTable {
+  id: Generated<string>;
+  project_id: string;
+  document_id: string;
+  name: string;
+  description: string | null;
+  document_title: string;
+  document_version_number: number;
+  node_count: number;
+  link_count: number;
+  snapshot_hash: string;
+  created_at: Timestamp;
+  created_by: string;
+}
+
+export interface BaselineNodesTable {
+  baseline_id: string;
+  node_id: string;
+  parent_node_id: string | null;
+  artifact_id: string;
+  artifact_version_id: string;
+  rank: string;
+  position: number;
+  depth: number;
+  outline: string;
+}
+
+export interface BaselineLinksTable {
+  baseline_id: string;
+  link_id: string;
+  link_type_id: string;
+  source_id: string;
+  target_id: string;
+  source_version_id: string;
+  target_version_id: string;
+  is_suspect: boolean;
+}
+
 export interface DB {
   users: UsersTable;
   projects: ProjectsTable;
@@ -145,6 +220,11 @@ export interface DB {
   documents: DocumentsTable;
   document_nodes: DocumentNodesTable;
   audit_events: AuditEventsTable;
+  link_types: LinkTypesTable;
+  links: LinksTable;
+  baselines: BaselinesTable;
+  baseline_nodes: BaselineNodesTable;
+  baseline_links: BaselineLinksTable;
 }
 
 export type UserRow = Selectable<UsersTable>;

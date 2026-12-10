@@ -2,6 +2,8 @@ import type { RichTextDoc } from './content';
 import type { ItemTypeDefinition } from './item-types';
 import type { Permission, Role } from './rbac';
 import type { Priority } from './api';
+import type { SnapshotDiff } from './diff';
+import type { BaselineView } from './links';
 
 /** API response shapes. */
 
@@ -87,6 +89,8 @@ export interface DocumentRowView {
   artifact: ArtifactView;
   /** Number of live documents (including this one) that place the artifact. */
   usageCount: number;
+  /** Live traceability links of the artifact (outgoing = it is the source). */
+  links: { outgoing: number; incoming: number; suspect: number };
 }
 
 export interface DocumentTreeView {
@@ -118,4 +122,31 @@ export interface AuditVerifyView {
 export interface Page<T> {
   items: T[];
   total: number;
+}
+
+export interface BaselineRowView {
+  nodeId: string;
+  parentNodeId: string | null;
+  depth: number;
+  outline: string;
+  /** The exact version pinned by the baseline. */
+  artifact: ArtifactVersionView;
+}
+
+export interface BaselineTreeView {
+  baseline: BaselineView;
+  rows: BaselineRowView[];
+}
+
+export interface DiffSide {
+  kind: 'baseline' | 'live';
+  id: string | null;
+  name: string;
+  createdAt: string | null;
+}
+
+export interface DocumentDiffView extends SnapshotDiff {
+  documentId: string;
+  from: DiffSide;
+  to: DiffSide;
 }

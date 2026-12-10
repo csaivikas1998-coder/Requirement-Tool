@@ -21,13 +21,20 @@ export type AuditAction =
   | 'document.deleted'
   | 'document.node_added'
   | 'document.node_moved'
-  | 'document.node_removed';
+  | 'document.node_removed'
+  | 'link_type.created'
+  | 'link_type.updated'
+  | 'link.created'
+  | 'link.deleted'
+  | 'link.suspect_flagged'
+  | 'link.suspect_cleared'
+  | 'baseline.created';
 
 export interface AuditInput {
   projectId: string;
   actorId: string;
   action: AuditAction;
-  entityType: 'project' | 'member' | 'item_type' | 'artifact' | 'document' | 'document_node';
+  entityType: 'project' | 'member' | 'item_type' | 'artifact' | 'document' | 'document_node' | 'link_type' | 'link' | 'baseline';
   entityId: string;
   before?: unknown;
   after?: unknown;

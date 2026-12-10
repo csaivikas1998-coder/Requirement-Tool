@@ -17,6 +17,10 @@ export const PERMISSIONS = [
   'document.delete',
   'audit.read',
   'audit.verify',
+  'link.create',
+  'link.delete',
+  'link.clear_suspect', // review a suspect link and record a rationale
+  'baseline.create',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -30,6 +34,10 @@ const MATRIX: Record<Role, ReadonlySet<Permission>> = {
     'document.create',
     'document.edit',
     'audit.read',
+    'link.create',
+    'link.delete',
+    'link.clear_suspect',
+    'baseline.create',
   ]),
   // Reviewers will gain comment/sign permissions in Phase 3.
   reviewer: new Set<Permission>(['project.read', 'audit.read']),

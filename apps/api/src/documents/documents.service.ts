@@ -12,6 +12,7 @@ import {
 import { DATABASE, type Database, type Tx } from '../db/database';
 import { AuditService } from '../audit/audit.service';
 import { ArtifactsService } from '../artifacts/artifacts.service';
+import { LinksService } from '../links/links.service';
 import { badRequest, conflict, forbidden, notFound, preconditionFailed } from '../common/errors';
 import type { ProjectContext } from '../access/access.service';
 
@@ -43,6 +44,7 @@ export class DocumentsService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly audit: AuditService,
     private readonly artifacts: ArtifactsService,
+    private readonly links: LinksService,
   ) {}
 
   private view(ctx: ProjectContext, d: DocRow): DocumentView {
@@ -181,6 +183,7 @@ export class DocumentsService {
         .execute();
       for (const c of counts) usage.set(c.artifact_id, Number(c.c));
     }
+    const linkCounts = await this.links.countsFor([...new Set(nodes.map((n) => n.artifact_id))]);
     const children = new Map<string | null, NodeRow[]>();
     for (const n of nodes) {
       const list = children.get(n.parent_node_id) ?? [];
@@ -200,6 +203,7 @@ export class DocumentsService {
           outline,
           artifact: artifacts.get(n.artifact_id)!,
           usageCount: usage.get(n.artifact_id) ?? 1,
+          links: linkCounts.get(n.artifact_id) ?? { outgoing: 0, incoming: 0, suspect: 0 },
         });
         walk(n.id, outline, depth + 1);
       });

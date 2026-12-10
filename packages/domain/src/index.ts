@@ -5,3 +5,5 @@ export * from './content';
 export * from './item-types';
 export * from './api';
 export * from './views';
+export * from './links';
+export * from './diff';
