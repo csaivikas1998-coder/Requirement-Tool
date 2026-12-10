@@ -542,12 +542,75 @@ Click the **artifact.updated** row for SYS-0003 to see the requirement before an
 
 ---
 
-## Part 10. Approve SYS-0003 with a signature, and review it as a package
+## Part 10. Workflow, signatures, comments, reviews, baseline sets and evidence (Phase 3)
 
-Phase 3 adds configurable workflow, signatures, comments, review packages, baseline sets, evidence links and saved views — see [tutorial part 3](tutorial-phase3.md) for the full walkthrough. Two quick extensions of this same example:
+Everything below continues straight on from Part 9: same project, same SYS-0003, same v1.0 baseline. [Tutorial part 3](tutorial-phase3.md) covers each feature on its own; this part walks all of them through this one requirement, end to end, the same way Parts 1–9 did for the base features.
 
-- **Sign off SYS-0003.** Its item type's workflow now requires an *Approved* signature, no suspect links, and non-empty text to enter *Approved*. Move it `Draft → In Review` first (allowed with no signature), then open it and press **Move to Approved & sign**: confirm the re-authenticate step, pick meaning *Approved*, and sign. Check its new **Evidence** tab — the signature is listed there with your name and a UTC timestamp.
-- **Bundle the AEB spec into a review package.** On **Reviews & baseline sets**, create a review package over this document with `dana` (reviewer) as the sole reviewer. Sign in as Dana and either **Approve & sign** or **Request changes**; once she's no longer pending, close the package.
+### Step 10.1: Try an illegal move, and see why it's refused
+
+SYS-0003's item type (System Requirement) now defines a workflow: `Draft → In Review → Approved → Implemented / Draft / Deprecated → Verified`. SYS-0003 is currently **In Review** (you set that back in Step 3.3), with 3 links, none suspect (you cleared them in Part 7).
+
+1. Open **SYS-0003** and look at the **Move to…** control near the top of the Details tab. The drop-down only lists `Approved` and `Draft` — not `Verified` or `Implemented` — because those aren't reachable directly from *In Review*.
+2. Pick **Approved**. Because Approved has an entry rule requiring a signature, the button reads **Move to Approved & sign** instead of a plain **Move to Approved**.
+
+**You should see:** the button is there and enabled — SYS-0003 already satisfies the other two guards (non-empty text, no suspect links). If you want to see a guard actually block a move, try it on **SW-0005** (orphan, no links, but no suspect-link rule on Software Requirement either) or temporarily blank out an item's text first; either way the error names exactly which rule failed (empty text, suspect links, or a missing/wrong signature), and nothing is half-applied.
+
+### Step 10.2: Get a reviewer in place
+
+Review packages and later steps need a second person. If you haven't already (Part 10 of the main tutorial), add one now:
+
+1. **Members** in the sidebar → type `dana` → role **reviewer** → **Add**.
+
+### Step 10.3: Discuss SYS-0003 before signing it
+
+1. Open **SYS-0003** → the new **Comments** tab.
+2. Write: `Brake supplier confirmed 8 m/s² deceleration is achievable — ready for approval.` and post it.
+3. Sign in as `dana` in a private/incognito window, open the same item, and reply with a comment of her own, e.g. `Looks right to me.`
+4. Back as `coca`, press **Resolve** on the thread once you're both satisfied.
+
+**You should see:** both comments, oldest first, each with its author and timestamp; resolving greys the thread out but keeps it visible (nothing is ever deleted or edited here — only resolved, reopened, or removed with a reason).
+
+### Step 10.4: Sign SYS-0003 into Approved
+
+1. Still on SYS-0003, press **Move to Approved & sign**.
+2. You're asked to re-authenticate — this re-checks that your sign-in is still valid and gets you a one-time token behind the scenes; just confirm it.
+3. Meaning is pre-filled to **Approved**. Add a comment if you like (e.g. `Supplier data attached.`) and press **Sign**.
+
+**You should see:** SYS-0003's status is now **Approved** (🔒 — only an admin can change it further), and its **Evidence** tab (next to Comments) now has a **Signatures** section showing your name, the *Approved* meaning, a UTC timestamp, and a hash tying the signature to this exact version.
+
+### Step 10.5: Attach an evidence link
+
+Point SYS-0003 at the (fictional) brake-supplier test report instead of uploading it.
+
+1. Optional, once per project: **Settings** in the sidebar (admins only) → **Evidence folder** → pick *Google Drive*, paste a folder URL such as `https://drive.google.com/drive/folders/AEB-evidence`, and **Save**.
+2. On SYS-0003's **Evidence** tab, add a link: URL `https://drive.google.com/drive/folders/AEB-evidence/brake-test-report.pdf`, label `Brake supplier test report`, doc type `Test Report`.
+
+**You should see:** the link listed with a badge saying it's **inside the configured folder** (because its URL starts with the folder URL you set in step 1). A link to somewhere else, e.g. `https://example.com/report.pdf`, would show **outside the configured folder** instead — the app only compares URLs, it doesn't log into Drive or browse it.
+
+### Step 10.6: Freeze v1.0 into a signable baseline set
+
+The AEB document already has the **v1.0** baseline from Part 6. A baseline set lets you sign off a configuration of one or more documents together, which matters once a project has more than one specification.
+
+1. **Reviews & baseline sets** in the sidebar → **Baseline sets** → name it `AEB release 1.0` → pick the AEB document's `v1.0` baseline → **Create**.
+2. Open the set and press **Sign** (meaning *Approved*, same re-authenticate-then-sign flow as Step 10.4).
+
+**You should see:** the set lists its one member (the AEB document at v1.0) and, after signing, a signature bound to a hash of that exact membership — add or remove a document and you'd need a new set, since membership is fixed at creation.
+
+### Step 10.7: Run the AEB spec through a review package
+
+1. Still on **Reviews & baseline sets**, under **Review packages**: name it `AEB v1.0 review`, tick the AEB document, tick `dana` as the reviewer, **Create**.
+2. Sign in as `dana`, open the package, and press **Approve & sign** (meaning *Reviewed* — same re-authenticate step).
+3. Back as `coca`, open the package: dana is no longer pending, so press **Close**.
+
+**You should see:** the package's status is **closed**, with dana's *Reviewed* signature attached and timestamped.
+
+### Step 10.8: Save a query instead of retyping it
+
+1. **All artifacts** → the **Saved view** bar → **+ New saved view**.
+2. Name it `Approved safety-relevant`, query `status = "Approved" AND attr.safety_relevant = true`, visibility **Whole project** (so dana sees it too).
+3. Save, then pick it from the drop-down.
+
+**You should see:** just SYS-0003 (so far the only Approved, safety-relevant item). Try `itemType IN ("SystemReq", "SoftwareReq") AND NOT suspect` for a broader one.
 
 ## What to try next
 
