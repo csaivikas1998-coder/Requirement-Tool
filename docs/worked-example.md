@@ -542,6 +542,13 @@ Click the **artifact.updated** row for SYS-0003 to see the requirement before an
 
 ---
 
+## Part 10. Approve SYS-0003 with a signature, and review it as a package
+
+Phase 3 adds configurable workflow, signatures, comments, review packages, baseline sets, evidence links and saved views — see [tutorial part 3](tutorial-phase3.md) for the full walkthrough. Two quick extensions of this same example:
+
+- **Sign off SYS-0003.** Its item type's workflow now requires an *Approved* signature, no suspect links, and non-empty text to enter *Approved*. Move it `Draft → In Review` first (allowed with no signature), then open it and press **Move to Approved & sign**: confirm the re-authenticate step, pick meaning *Approved*, and sign. Check its new **Evidence** tab — the signature is listed there with your name and a UTC timestamp.
+- **Bundle the AEB spec into a review package.** On **Reviews & baseline sets**, create a review package over this document with `dana` (reviewer) as the sole reviewer. Sign in as Dana and either **Approve & sign** or **Request changes**; once she's no longer pending, close the package.
+
 ## What to try next
 
 - **Change a status only:** in the grid, set SW-0001 to *In Review*. No suspect badge appears, because a status is not a change of meaning.

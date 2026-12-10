@@ -47,6 +47,31 @@ export const ItemTypeKeySchema = z.string().regex(/^[A-Z][A-Za-z0-9]{0,39}$/, 'i
 export const KeyPrefixSchema = z.string().regex(/^[A-Z][A-Z0-9]{0,7}$/, 'prefixes are 1-8 upper-case letters/digits');
 export const StatusNameSchema = z.string().min(1).max(40);
 
+/** Section 4.3: what an electronic signature attests to when a workflow transition requires one. */
+export const SIGNATURE_MEANINGS = ['Reviewed', 'Approved', 'Verified'] as const;
+export const SignatureMeaningSchema = z.enum(SIGNATURE_MEANINGS);
+export type SignatureMeaning = z.infer<typeof SignatureMeaningSchema>;
+
+/** One edge of the configurable workflow state machine. */
+export const StatusTransitionSchema = z.object({ from: StatusNameSchema, to: StatusNameSchema }).strict();
+export type StatusTransition = z.infer<typeof StatusTransitionSchema>;
+
+/**
+ * Guard conditions checked when an artifact enters a status, in addition to the
+ * `lockedStatuses` edit permission. All configured conditions must hold.
+ */
+export const StatusEntryRuleSchema = z
+  .object({
+    /** Title and body must be non-empty (an "empty" artifact cannot be approved). */
+    requireMandatoryAttributes: z.boolean().default(false),
+    /** The artifact may not have any unresolved (suspect) incoming or outgoing link. */
+    requireNoSuspectLinks: z.boolean().default(false),
+    /** An Electronic Signature with this meaning must accompany the transition. */
+    requireSignature: SignatureMeaningSchema.optional(),
+  })
+  .strict();
+export type StatusEntryRule = z.infer<typeof StatusEntryRuleSchema>;
+
 /** The mutable part of an item type. Key and prefix are fixed at creation. */
 export const ItemTypeDefinitionSchema = z
   .object({
@@ -58,6 +83,13 @@ export const ItemTypeDefinitionSchema = z
     initialStatus: StatusNameSchema,
     /** Artifacts in these statuses can only be edited by users with artifact.edit_locked. */
     lockedStatuses: z.array(StatusNameSchema).default([]),
+    /**
+     * The allowed edges of the workflow state machine. Empty (the default) means
+     * any status may move to any other status, preserving Phase 1/2 behaviour.
+     */
+    transitions: z.array(StatusTransitionSchema).max(400).default([]),
+    /** Guard conditions per destination status. A status with no entry here has none. */
+    entryRules: z.record(StatusNameSchema, StatusEntryRuleSchema).default({}),
   })
   .strict()
   .superRefine((def, ctx) => {
@@ -68,9 +100,28 @@ export const ItemTypeDefinitionSchema = z
     for (const s of def.lockedStatuses) {
       if (!def.statuses.includes(s)) ctx.addIssue({ code: 'custom', message: `locked status ${s} is not a status`, path: ['lockedStatuses'] });
     }
+    for (const t of def.transitions) {
+      if (!def.statuses.includes(t.from)) ctx.addIssue({ code: 'custom', message: `transition "from" ${t.from} is not a status`, path: ['transitions'] });
+      if (!def.statuses.includes(t.to)) ctx.addIssue({ code: 'custom', message: `transition "to" ${t.to} is not a status`, path: ['transitions'] });
+    }
+    for (const s of Object.keys(def.entryRules)) {
+      if (!def.statuses.includes(s)) ctx.addIssue({ code: 'custom', message: `entry rule for ${s} is not a status`, path: ['entryRules'] });
+    }
   });
 export type ItemTypeDefinition = z.infer<typeof ItemTypeDefinitionSchema>;
 export type ItemTypeDefinitionInput = z.input<typeof ItemTypeDefinitionSchema>;
+
+/**
+ * Is `from -> to` an allowed move of the configurable state machine? An item type
+ * with no configured edges (the Phase 1/2 default) allows any status to any other.
+ */
+export function checkTransition(def: ItemTypeDefinition, from: string, to: string): string | null {
+  if (from === to) return null;
+  if (def.transitions.length > 0 && !def.transitions.some((t) => t.from === from && t.to === to)) {
+    return `no configured transition from "${from}" to "${to}"`;
+  }
+  return null;
+}
 
 export const CreateItemTypeSchema = z
   .object({ key: ItemTypeKeySchema, prefix: KeyPrefixSchema, definition: ItemTypeDefinitionSchema })
@@ -194,6 +245,30 @@ export const RESULT_ATTRIBUTE: AttributeDefinitionInput = {
 
 const REQ_STATUSES = ['Draft', 'In Review', 'Approved', 'Implemented', 'Verified', 'Deprecated'];
 
+/**
+ * Default workflow for requirement-like item types: Draft and In Review move
+ * freely in either direction; Approved needs a complete, non-suspect artifact and
+ * an Approved signature; Verified needs a Verified signature. Reworking a decision
+ * (Approved/Implemented/Verified back to Draft) stays open to an admin.
+ */
+const REQ_TRANSITIONS: StatusTransition[] = [
+  { from: 'Draft', to: 'In Review' },
+  { from: 'In Review', to: 'Draft' },
+  { from: 'In Review', to: 'Approved' },
+  { from: 'Approved', to: 'Draft' },
+  { from: 'Approved', to: 'Implemented' },
+  { from: 'Implemented', to: 'Verified' },
+  { from: 'Implemented', to: 'Draft' },
+  { from: 'Verified', to: 'Draft' },
+  { from: 'Draft', to: 'Deprecated' },
+  { from: 'Approved', to: 'Deprecated' },
+  { from: 'Verified', to: 'Deprecated' },
+];
+const REQ_ENTRY_RULES: Record<string, StatusEntryRule> = {
+  Approved: { requireMandatoryAttributes: true, requireNoSuspectLinks: true, requireSignature: 'Approved' },
+  Verified: { requireMandatoryAttributes: false, requireNoSuspectLinks: false, requireSignature: 'Verified' },
+};
+
 /** Item types every new project starts with. Projects can add their own. */
 export const DEFAULT_ITEM_TYPES: CreateItemTypeInput[] = [
   {
@@ -215,6 +290,8 @@ export const DEFAULT_ITEM_TYPES: CreateItemTypeInput[] = [
       statuses: REQ_STATUSES,
       initialStatus: 'Draft',
       lockedStatuses: ['Approved'],
+      transitions: REQ_TRANSITIONS,
+      entryRules: REQ_ENTRY_RULES,
       attributes: [{ key: 'source', label: 'Source', type: 'string', semantic: false }],
     },
   },
@@ -227,6 +304,8 @@ export const DEFAULT_ITEM_TYPES: CreateItemTypeInput[] = [
       statuses: REQ_STATUSES,
       initialStatus: 'Draft',
       lockedStatuses: ['Approved'],
+      transitions: REQ_TRANSITIONS,
+      entryRules: REQ_ENTRY_RULES,
       attributes: [
         { key: 'verification_method', label: 'Verification method', type: 'enum', options: ['Test', 'Analysis', 'Inspection', 'Demonstration'] },
         { key: 'safety_relevant', label: 'Safety relevant', type: 'boolean' },
@@ -242,6 +321,8 @@ export const DEFAULT_ITEM_TYPES: CreateItemTypeInput[] = [
       statuses: REQ_STATUSES,
       initialStatus: 'Draft',
       lockedStatuses: ['Approved'],
+      transitions: REQ_TRANSITIONS,
+      entryRules: REQ_ENTRY_RULES,
       attributes: [
         { key: 'verification_method', label: 'Verification method', type: 'enum', options: ['Test', 'Analysis', 'Inspection', 'Demonstration'] },
         { key: 'asil', label: 'ASIL', type: 'enum', options: ['QM', 'A', 'B', 'C', 'D'] },
@@ -257,6 +338,15 @@ export const DEFAULT_ITEM_TYPES: CreateItemTypeInput[] = [
       statuses: ['Draft', 'In Review', 'Approved', 'Deprecated'],
       initialStatus: 'Draft',
       lockedStatuses: ['Approved'],
+      transitions: [
+        { from: 'Draft', to: 'In Review' },
+        { from: 'In Review', to: 'Draft' },
+        { from: 'In Review', to: 'Approved' },
+        { from: 'Approved', to: 'Draft' },
+        { from: 'Draft', to: 'Deprecated' },
+        { from: 'Approved', to: 'Deprecated' },
+      ],
+      entryRules: { Approved: { requireMandatoryAttributes: true, requireNoSuspectLinks: true, requireSignature: 'Approved' } },
       attributes: [
         { key: 'test_level', label: 'Test level', type: 'enum', options: ['Unit', 'Integration', 'System', 'Acceptance'] },
         RESULT_ATTRIBUTE,

@@ -72,10 +72,12 @@ describe('batch update (grid fill and paste)', () => {
   it('changes nothing when one item is locked for the user', async () => {
     const a = await mk('Open');
     const b = await mk('Approved one');
-    await admin.patch(`${base()}/artifacts/${b.key}`, { status: 'Approved' }, b.version).expect(200);
+    await admin.patch(`${base()}/artifacts/${b.key}`, { status: 'In Review' }, b.version).expect(200);
+    const { token } = (await admin.post('/api/v1/auth/reauth').expect(201)).body;
+    await admin.patch(`${base()}/artifacts/${b.key}`, { status: 'Approved', signature: { reauthToken: token, meaning: 'Approved' } }, b.version + 1).expect(200);
     await author
       .post(`${base()}/artifacts/batch-update`, {
-        items: [a, { key: b.key, version: 2 }].map((x) => ({ key: x.key, version: x.version, patch: { attributes: { source: 'Z' } } })),
+        items: [a, { key: b.key, version: 3 }].map((x) => ({ key: x.key, version: x.version, patch: { attributes: { source: 'Z' } } })),
       })
       .expect(403);
     expect((await get(a.key)).versionNumber).toBe(1);

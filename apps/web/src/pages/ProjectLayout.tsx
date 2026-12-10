@@ -11,6 +11,8 @@ import { ItemTypesPage } from './ItemTypesPage';
 import { AuditPage } from './AuditPage';
 import { TraceabilityPage } from './TraceabilityPage';
 import { BaselinesPage, BaselineViewPage, ComparePage } from './BaselinesPage';
+import { CompliancePage } from './CompliancePage';
+import { SettingsPage } from './SettingsPage';
 
 export function ProjectLayout() {
   const { projectKey = '' } = useParams();
@@ -36,6 +38,8 @@ export function ProjectLayout() {
           <Route path="members" element={<MembersPage project={project.data} />} />
           <Route path="types" element={<ItemTypesPage project={project.data} />} />
           <Route path="audit" element={<AuditPage project={project.data} />} />
+          <Route path="compliance" element={<CompliancePage project={project.data} />} />
+          <Route path="settings" element={<SettingsPage project={project.data} />} />
         </Routes>
       </section>
       {selected && <ArtifactPanel project={project.data} artifactKey={selected} />}
@@ -177,6 +181,14 @@ function Sidebar({ project }: { project: ProjectView }) {
         <li>
           <NavLink to={`${base}/audit`}>Audit log</NavLink>
         </li>
+        <li>
+          <NavLink to={`${base}/compliance`}>Reviews &amp; baseline sets</NavLink>
+        </li>
+        {project.myPermissions.includes('project.manage') && (
+          <li>
+            <NavLink to={`${base}/settings`}>Settings</NavLink>
+          </li>
+        )}
       </ul>
     </nav>
   );

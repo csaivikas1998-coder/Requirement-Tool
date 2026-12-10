@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Api, createTestApp, setupProject, type TestApp } from './helpers';
+import { Api, createTestApp, doc, setupProject, type TestApp } from './helpers';
 
 let t: TestApp;
 let admin: Api, author: Api, reviewer: Api, viewer: Api, outsider: Api;
@@ -80,15 +80,17 @@ describe('project-level RBAC', () => {
 
 describe('locked statuses', () => {
   it('authors cannot approve, edit or delete approved items; admins can', async () => {
-    const a = await author.post(`/api/v1/projects/${P}/artifacts`, { itemType: 'SystemReq', title: 'Lockable' }).expect(201);
+    const a = await author.post(`/api/v1/projects/${P}/artifacts`, { itemType: 'SystemReq', title: 'Lockable', content: doc('Lockable body') }).expect(201);
     const key = a.body.key;
+    await author.patch(`/api/v1/projects/${P}/artifacts/${key}`, { status: 'In Review' }, 1).expect(200);
     // Moving into a locked status needs artifact.edit_locked.
-    await author.patch(`/api/v1/projects/${P}/artifacts/${key}`, { status: 'Approved' }, 1).expect(403);
+    await author.patch(`/api/v1/projects/${P}/artifacts/${key}`, { status: 'Approved' }, 2).expect(403);
     await author.post(`/api/v1/projects/${P}/artifacts`, { itemType: 'SystemReq', title: 'pre-approved', status: 'Approved' }).expect(403);
-    const approved = await admin.patch(`/api/v1/projects/${P}/artifacts/${key}`, { status: 'Approved' }, 1).expect(200);
+    const { token } = (await admin.post('/api/v1/auth/reauth').expect(201)).body;
+    const approved = await admin.patch(`/api/v1/projects/${P}/artifacts/${key}`, { status: 'Approved', signature: { reauthToken: token, meaning: 'Approved' } }, 2).expect(200);
     expect(approved.body.locked).toBe(true);
-    await author.patch(`/api/v1/projects/${P}/artifacts/${key}`, { title: 'sneaky edit' }, 2).expect(403);
+    await author.patch(`/api/v1/projects/${P}/artifacts/${key}`, { title: 'sneaky edit' }, 3).expect(403);
     await author.delete(`/api/v1/projects/${P}/artifacts/${key}`, { reason: 'x' }).expect(403);
-    await admin.patch(`/api/v1/projects/${P}/artifacts/${key}`, { title: 'Admin correction', reason: 'typo' }, 2).expect(200);
+    await admin.patch(`/api/v1/projects/${P}/artifacts/${key}`, { title: 'Admin correction', reason: 'typo' }, 3).expect(200);
   });
 });

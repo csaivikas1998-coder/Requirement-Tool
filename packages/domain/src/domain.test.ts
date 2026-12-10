@@ -106,6 +106,8 @@ describe('item types', () => {
     const shrunk = ItemTypeDefinitionSchema.parse({
       ...sys,
       statuses: sys.statuses.filter((s) => s !== 'Verified'),
+      transitions: sys.transitions.filter((t) => t.from !== 'Verified' && t.to !== 'Verified'),
+      entryRules: Object.fromEntries(Object.entries(sys.entryRules).filter(([s]) => s !== 'Verified')),
       attributes: [{ ...sys.attributes[0]!, type: 'string', options: undefined }],
     });
     const problems = checkItemTypeEvolution(sys, shrunk);

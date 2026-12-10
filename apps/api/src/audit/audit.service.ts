@@ -29,13 +29,45 @@ export type AuditAction =
   | 'link.deleted'
   | 'link.suspect_flagged'
   | 'link.suspect_cleared'
-  | 'baseline.created';
+  | 'baseline.created'
+  | 'comment.created'
+  | 'comment.resolved'
+  | 'comment.reopened'
+  | 'comment.deleted'
+  | 'signature.created'
+  | 'review_package.created'
+  | 'review_package.responded'
+  | 'review_package.closed'
+  | 'baseline_set.created'
+  | 'baseline_set.updated'
+  | 'evidence.created'
+  | 'evidence.deleted'
+  | 'evidence_connector.set'
+  | 'saved_view.created'
+  | 'saved_view.updated'
+  | 'saved_view.deleted';
 
 export interface AuditInput {
   projectId: string;
   actorId: string;
   action: AuditAction;
-  entityType: 'project' | 'member' | 'item_type' | 'artifact' | 'document' | 'document_node' | 'link_type' | 'link' | 'baseline';
+  entityType:
+    | 'project'
+    | 'member'
+    | 'item_type'
+    | 'artifact'
+    | 'document'
+    | 'document_node'
+    | 'link_type'
+    | 'link'
+    | 'baseline'
+    | 'comment'
+    | 'signature'
+    | 'review_package'
+    | 'baseline_set'
+    | 'evidence_link'
+    | 'evidence_connector'
+    | 'saved_view';
   entityId: string;
   before?: unknown;
   after?: unknown;

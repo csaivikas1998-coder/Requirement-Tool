@@ -104,3 +104,5 @@ On the Baselines page, choose two baselines (or a baseline and **Current documen
 | Find requirements with no tests | Traceability → Coverage → "Only show gaps" |
 | Freeze a document | Document → Baselines → Create baseline |
 | See what changed since a baseline | Baselines → Compare with current |
+
+Workflow states, signatures, comments, review packages, baseline sets and saved views are covered in [part 3](tutorial-phase3.md).

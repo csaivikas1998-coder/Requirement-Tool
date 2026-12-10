@@ -210,6 +210,121 @@ export interface BaselineLinksTable {
   is_suspect: boolean;
 }
 
+export interface CommentsTable {
+  id: Generated<string>;
+  project_id: string;
+  entity_type: string;
+  entity_id: string;
+  parent_comment_id: string | null;
+  body: string;
+  resolved_at: Date | null;
+  resolved_by: string | null;
+  created_at: Timestamp;
+  created_by: string;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+export interface ReauthChallengesTable {
+  id: Generated<string>;
+  user_id: string;
+  token_hash: string;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  used_at: Date | null;
+}
+
+export interface SignaturesTable {
+  id: Generated<string>;
+  project_id: string;
+  user_id: string;
+  meaning: string;
+  entity_type: string;
+  entity_id: string;
+  entity_hash: string;
+  signed_at: Timestamp;
+  reauth_method: string;
+  comment: string | null;
+  created_at: Timestamp;
+}
+
+export interface ReviewPackagesTable {
+  id: Generated<string>;
+  project_id: string;
+  name: string;
+  description: string | null;
+  document_ids: Json<string[]>;
+  baseline_set_id: string | null;
+  status: Generated<string>;
+  due_at: Date | null;
+  created_at: Timestamp;
+  created_by: string;
+  closed_at: Date | null;
+  closed_by: string | null;
+}
+
+export interface ReviewPackageReviewersTable {
+  review_package_id: string;
+  user_id: string;
+  status: Generated<string>;
+  comment: string | null;
+  signature_id: string | null;
+  responded_at: Date | null;
+}
+
+export interface BaselineSetsTable {
+  id: Generated<string>;
+  project_id: string;
+  name: string;
+  description: string | null;
+  version_number: Generated<number>;
+  created_at: Timestamp;
+  created_by: string;
+}
+
+export interface BaselineSetMembersTable {
+  baseline_set_id: string;
+  baseline_id: string;
+  document_id: string;
+}
+
+export interface EvidenceLinksTable {
+  id: Generated<string>;
+  project_id: string;
+  entity_type: string;
+  entity_id: string;
+  url: string;
+  label: string | null;
+  doc_type: string | null;
+  created_at: Timestamp;
+  created_by: string;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+export interface ProjectEvidenceConnectorsTable {
+  project_id: string;
+  provider: string;
+  folder_url: string;
+  display_name: string | null;
+  updated_at: Timestamp;
+  updated_by: string;
+}
+
+export interface SavedViewsTable {
+  id: Generated<string>;
+  project_id: string;
+  document_id: string | null;
+  name: string;
+  owner_id: string;
+  visibility: string;
+  query: string;
+  columns: Json<string[]> | null;
+  version_number: Generated<number>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface DB {
   users: UsersTable;
   projects: ProjectsTable;
@@ -227,6 +342,16 @@ export interface DB {
   baselines: BaselinesTable;
   baseline_nodes: BaselineNodesTable;
   baseline_links: BaselineLinksTable;
+  comments: CommentsTable;
+  reauth_challenges: ReauthChallengesTable;
+  signatures: SignaturesTable;
+  review_packages: ReviewPackagesTable;
+  review_package_reviewers: ReviewPackageReviewersTable;
+  baseline_sets: BaselineSetsTable;
+  baseline_set_members: BaselineSetMembersTable;
+  evidence_links: EvidenceLinksTable;
+  project_evidence_connectors: ProjectEvidenceConnectorsTable;
+  saved_views: SavedViewsTable;
 }
 
 export type UserRow = Selectable<UsersTable>;
