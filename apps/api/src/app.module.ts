@@ -18,6 +18,12 @@ import { ArtifactsService } from './artifacts/artifacts.service';
 import { ArtifactsController } from './artifacts/artifacts.controller';
 import { DocumentsService } from './documents/documents.service';
 import { DocumentsController } from './documents/documents.controller';
+import { LinkTypesService } from './links/link-types.service';
+import { LinksService } from './links/links.service';
+import { TraceabilityService } from './links/traceability.service';
+import { LinksController } from './links/links.controller';
+import { BaselinesService } from './baselines/baselines.service';
+import { BaselinesController } from './baselines/baselines.controller';
 
 @Controller('api')
 class HealthController {
@@ -51,7 +57,7 @@ export class AppModule {
       opts.verifier ?? (opts.config.AUTH_MODE === 'dev' ? new DevTokenVerifier(opts.config.DEV_JWT_SECRET) : OidcTokenVerifier.fromConfig(opts.config));
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, ProjectsController, ItemTypesController, ArtifactsController, DocumentsController, AuditController],
+      controllers: [HealthController, AuthController, ProjectsController, ItemTypesController, ArtifactsController, DocumentsController, AuditController, LinksController, BaselinesController],
       providers: [
         { provide: APP_CONFIG, useValue: opts.config },
         { provide: DATABASE, useFactory: () => createDatabase(opts.config.DATABASE_URL) },
@@ -65,6 +71,10 @@ export class AppModule {
         ProjectsService,
         ArtifactsService,
         DocumentsService,
+        LinkTypesService,
+        LinksService,
+        TraceabilityService,
+        BaselinesService,
       ],
     };
   }

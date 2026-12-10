@@ -14,6 +14,18 @@ import type {
   UpdateArtifactInput,
   CreateArtifactInput,
   UserView,
+  ArtifactLinksView,
+  BaselineTreeView,
+  BaselineVerifyView,
+  BaselineView,
+  CoverageView,
+  DocumentDiffView,
+  ImpactDirection,
+  ImpactView,
+  ItemTypeDefinition,
+  LinkTypeView,
+  LinkView,
+  MatrixView,
 } from '@rm/domain';
 import { getToken } from './auth';
 
@@ -94,4 +106,32 @@ export const api = {
     return call<Page<AuditEventView>>('GET', `${p(key)}/audit?${s}`);
   },
   verifyAudit: (key: string) => call<AuditVerifyView>('GET', `${p(key)}/audit/verify`),
+
+  updateItemType: (key: string, typeKey: string, schemaVersion: number, definition: ItemTypeDefinition, reason?: string) =>
+    call<ItemTypeView>('PATCH', `${p(key)}/item-types/${typeKey}`, { definition, reason }, schemaVersion),
+
+  // Traceability (Phase 2)
+  linkTypes: (key: string) => call<LinkTypeView[]>('GET', `${p(key)}/link-types`),
+  links: (key: string, q: { artifact?: string; type?: string; suspect?: boolean } = {}) => {
+    const s = new URLSearchParams();
+    if (q.artifact) s.set('artifact', q.artifact);
+    if (q.type) s.set('type', q.type);
+    if (q.suspect !== undefined) s.set('suspect', String(q.suspect));
+    return call<LinkView[]>('GET', `${p(key)}/links?${s}`);
+  },
+  artifactLinks: (key: string, artifactKey: string) => call<ArtifactLinksView>('GET', `${p(key)}/artifacts/${artifactKey}/links`),
+  createLink: (key: string, input: { linkType: string; sourceKey: string; targetKey: string }) => call<LinkView>('POST', `${p(key)}/links`, input),
+  deleteLink: (key: string, id: string, version: number, reason: string) => call<LinkView>('DELETE', `${p(key)}/links/${id}`, { reason }, version),
+  clearSuspect: (key: string, id: string, version: number, rationale: string) => call<LinkView>('POST', `${p(key)}/links/${id}/clear-suspect`, { rationale }, version),
+  impact: (key: string, artifactKey: string, direction: ImpactDirection, depth: number) =>
+    call<ImpactView>('GET', `${p(key)}/artifacts/${artifactKey}/impact?direction=${direction}&depth=${depth}`),
+  coverage: (key: string, chain: string[]) => call<CoverageView>('GET', `${p(key)}/traceability/coverage?chain=${encodeURIComponent(chain.join(','))}`),
+  matrix: (key: string, rows: string, cols: string) => call<MatrixView>('GET', `${p(key)}/traceability/matrix?rows=${rows}&cols=${cols}`),
+
+  // Baselines (Phase 2)
+  baselines: (key: string, docId: string) => call<BaselineView[]>('GET', `${p(key)}/documents/${docId}/baselines`),
+  createBaseline: (key: string, docId: string, input: { name: string; description?: string }) => call<BaselineView>('POST', `${p(key)}/documents/${docId}/baselines`, input),
+  baselineTree: (key: string, id: string) => call<BaselineTreeView>('GET', `${p(key)}/baselines/${id}/tree`),
+  verifyBaseline: (key: string, id: string) => call<BaselineVerifyView>('GET', `${p(key)}/baselines/${id}/verify`),
+  diff: (key: string, docId: string, from: string, to: string) => call<DocumentDiffView>('GET', `${p(key)}/documents/${docId}/diff?from=${from}&to=${to}`),
 };

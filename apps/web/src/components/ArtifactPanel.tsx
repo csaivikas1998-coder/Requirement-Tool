@@ -1,19 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { ProjectView } from '@rm/domain';
 import { api } from '../api';
 import { RichTextView } from './RichText';
+import { ImpactTab, LinksTab, useTraceRefresh } from './Traceability';
 
 /** Side panel: one artifact's current state, attributes, where it is used, full version history and audit trail. */
 export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; artifactKey: string }) {
   const P = project.key;
-  const [, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const urlTab = params.get('tab');
   const qc = useQueryClient();
+  const refreshTrace = useTraceRefresh(P);
   const artifact = useQuery({ queryKey: ['artifact', P, artifactKey], queryFn: () => api.artifact(P, artifactKey) });
   const versions = useQuery({ queryKey: ['versions', P, artifactKey, artifact.data?.versionNumber], queryFn: () => api.versions(P, artifactKey), enabled: !!artifact.data });
   const audit = useQuery({ queryKey: ['audit', P, 'artifact', artifactKey, artifact.data?.versionNumber], queryFn: () => api.audit(P, { entityType: 'artifact', entityId: artifactKey }), enabled: !!artifact.data });
-  const [tab, setTab] = useState<'details' | 'history' | 'audit'>('details');
+  const [tab, setTab] = useState<'details' | 'links' | 'impact' | 'history' | 'audit'>('details');
+  useEffect(() => {
+    if (urlTab === 'links' || urlTab === 'impact' || urlTab === 'history' || urlTab === 'audit' || urlTab === 'details') setTab(urlTab);
+  }, [urlTab, artifactKey]);
+  const linkInfo = useQuery({ queryKey: ['artifactLinks', P, artifactKey], queryFn: () => api.artifactLinks(P, artifactKey), enabled: !!artifact.data });
+  const linkCount = (linkInfo.data?.outgoing.length ?? 0) + (linkInfo.data?.incoming.length ?? 0);
+  const suspectCount = [...(linkInfo.data?.outgoing ?? []), ...(linkInfo.data?.incoming ?? [])].filter((l) => l.isSuspect).length;
   const [expanded, setExpanded] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const del = useMutation({
@@ -21,12 +30,14 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['artifact', P, artifactKey] });
       void qc.invalidateQueries({ queryKey: ['artifacts', P] });
+      refreshTrace();
     },
   });
   const close = () =>
     setParams((p) => {
       const n = new URLSearchParams(p);
       n.delete('artifact');
+      n.delete('tab');
       return n;
     });
 
@@ -46,9 +57,21 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
           <h2>{a.title}</h2>
           {a.deletedAt && <p className="warn">Deleted {new Date(a.deletedAt).toLocaleString()}. The ID stays reserved and its history is kept.</p>}
           <div className="tabs">
-            {(['details', 'history', 'audit'] as const).map((t) => (
+            {(['details', 'links', 'impact', 'history', 'audit'] as const).map((t) => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-                {t === 'details' ? 'Details' : t === 'history' ? `History (${a.versionNumber})` : 'Audit'}
+                {t === 'details' ? (
+                  'Details'
+                ) : t === 'links' ? (
+                  <>
+                    Links ({linkCount}){suspectCount > 0 && <span className="suspect-flag"> ⚠{suspectCount}</span>}
+                  </>
+                ) : t === 'impact' ? (
+                  'Impact'
+                ) : t === 'history' ? (
+                  `History (${a.versionNumber})`
+                ) : (
+                  'Audit'
+                )}
               </button>
             ))}
           </div>
@@ -110,6 +133,8 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
               )}
             </div>
           )}
+          {tab === 'links' && <LinksTab project={project} artifactKey={artifactKey} />}
+          {tab === 'impact' && <ImpactTab project={project} artifactKey={artifactKey} />}
           {tab === 'history' && (
             <ol className="history">
               {versions.data?.map((v) => (

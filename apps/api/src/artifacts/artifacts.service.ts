@@ -19,6 +19,7 @@ import { DATABASE, json, type Database, type Tx } from '../db/database';
 import type { ArtifactVersionRow } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ItemTypesService, type LoadedItemType } from '../item-types/item-types.service';
+import { LinksService } from '../links/links.service';
 import { conflict, forbidden, notFound, preconditionFailed, unprocessable } from '../common/errors';
 import { artifactContentHash } from '../common/hash';
 import type { ProjectContext } from '../access/access.service';
@@ -58,6 +59,7 @@ export class ArtifactsService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly audit: AuditService,
     private readonly itemTypes: ItemTypesService,
+    private readonly links: LinksService,
   ) {}
 
   // ------------------------------------------------------------------ reads
@@ -339,6 +341,7 @@ export class ArtifactsService {
         .where('id', '=', a.id)
         .execute();
       const changed = (Object.keys(next) as (keyof VersionFields)[]).filter((k) => canonicalJson(prev[k]) !== canonicalJson(next[k]));
+      const semanticChange = hash !== cur.content_hash.trim();
       await this.audit.append(trx, {
         projectId: ctx.projectId,
         actorId: ctx.actorId,
@@ -346,9 +349,11 @@ export class ArtifactsService {
         entityType: 'artifact',
         entityId: key,
         before: auditSummary(a.version_number, prev, cur.content_hash.trim()),
-        after: { ...auditSummary(n, next, hash), changed, semanticChange: hash !== cur.content_hash.trim() },
+        after: { ...auditSummary(n, next, hash), changed, semanticChange },
         reason: input.reason,
       });
+      // Section 4.1: a semantic change makes the item's links suspect, in this same transaction.
+      if (semanticChange) await this.links.propagateSuspect(trx, ctx, { id: a.id, key, versionNumber: n, hash });
     });
     return this.get(ctx, key);
   }
@@ -390,6 +395,7 @@ export class ArtifactsService {
       after: { deletedAt: now.toISOString() },
       reason,
     });
+    await this.links.removeForArtifact(trx, ctx, { id: a.id, key }, reason);
   }
 
   async softDelete(ctx: ActorCtx, key: string, reason: string, expectedVersion?: number): Promise<ArtifactView> {

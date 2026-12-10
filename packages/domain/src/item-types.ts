@@ -178,6 +178,20 @@ export function semanticAttributeKeys(def: ItemTypeDefinition): string[] {
   return def.attributes.filter((a) => a.semantic).map((a) => a.key);
 }
 
+/** Verification results used by the traceability roll-up until Phase 4 brings test runs. */
+export const VERIFICATION_RESULTS = ['Pass', 'Fail', 'Not Run'] as const;
+export type VerificationResult = (typeof VERIFICATION_RESULTS)[number];
+
+/** Test case result attribute. Not semantic: recording a result never makes links suspect. */
+export const RESULT_ATTRIBUTE: AttributeDefinitionInput = {
+  key: 'result',
+  label: 'Result',
+  type: 'enum',
+  options: [...VERIFICATION_RESULTS],
+  semantic: false,
+  description: 'Latest verification result. Rolled up in the traceability coverage view.',
+};
+
 const REQ_STATUSES = ['Draft', 'In Review', 'Approved', 'Implemented', 'Verified', 'Deprecated'];
 
 /** Item types every new project starts with. Projects can add their own. */
@@ -243,7 +257,10 @@ export const DEFAULT_ITEM_TYPES: CreateItemTypeInput[] = [
       statuses: ['Draft', 'In Review', 'Approved', 'Deprecated'],
       initialStatus: 'Draft',
       lockedStatuses: ['Approved'],
-      attributes: [{ key: 'test_level', label: 'Test level', type: 'enum', options: ['Unit', 'Integration', 'System', 'Acceptance'] }],
+      attributes: [
+        { key: 'test_level', label: 'Test level', type: 'enum', options: ['Unit', 'Integration', 'System', 'Acceptance'] },
+        RESULT_ATTRIBUTE,
+      ],
     },
   },
   {

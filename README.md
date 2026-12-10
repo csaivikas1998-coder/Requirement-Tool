@@ -2,7 +2,7 @@
 
 An open-source requirements management platform in the spirit of DOORS Next and Polarion: document-style authoring on top of atomic, versioned, permanently identified requirements, with compliance-grade history and audit.
 
-The full product brief is in [`agent_instructions.md`](agent_instructions.md). This repository currently implements **Phase 1** (core repository and dual authoring). The design and its invariants are in [`docs/phase1-design.md`](docs/phase1-design.md).
+The full product brief is in [`agent_instructions.md`](agent_instructions.md). This repository implements **Phase 1** (core repository and dual authoring) and **Phase 2** (traceability, suspect links and baselines). The designs and their invariants are in [`docs/phase1-design.md`](docs/phase1-design.md) and [`docs/phase2-design.md`](docs/phase2-design.md). A walkthrough of the Phase 2 features is in [`docs/tutorial-phase2.md`](docs/tutorial-phase2.md).
 
 ## What works today
 
@@ -13,6 +13,11 @@ The full product brief is in [`agent_instructions.md`](agent_instructions.md). T
 - Optimistic locking on every update (`If-Match` / `ETag`).
 - A tamper-evident, hash-chained audit log of every change, with a verify button.
 - History tables are append-only and hard deletes are blocked **in the database itself**, not only in the API.
+- Typed, bidirectional traceability links (satisfies, derives from, verifies, mitigates, implements, plus your own).
+- Suspect links: editing an item's content flags its links ⚠ until someone reviews them and records why they still hold.
+- N-hop upstream and downstream impact analysis that stops safely on circular links.
+- Traceability coverage (covered, uncovered, orphans, Pass/Fail/Not Run roll-up) and a type-by-type matrix.
+- Immutable document baselines with a verifiable SHA-256 fingerprint, and a side-by-side comparison of any two versions.
 
 ## Layout
 

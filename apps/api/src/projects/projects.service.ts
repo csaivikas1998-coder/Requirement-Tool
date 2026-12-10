@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { DEFAULT_ITEM_TYPES, permissionsFor, type CreateProjectInput, type MemberView, type ProjectView, type Role } from '@rm/domain';
+import { DEFAULT_ITEM_TYPES, DEFAULT_LINK_TYPES, permissionsFor, type CreateProjectInput, type MemberView, type ProjectView, type Role } from '@rm/domain';
 import { DATABASE, type Database, type Tx } from '../db/database';
 import { AuditService } from '../audit/audit.service';
 import { ItemTypesService } from '../item-types/item-types.service';
+import { LinkTypesService } from '../links/link-types.service';
 import { conflict, notFound, preconditionFailed } from '../common/errors';
 import type { CurrentUser } from '../auth/auth.guard';
 
@@ -12,6 +13,7 @@ export class ProjectsService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly audit: AuditService,
     private readonly itemTypes: ItemTypesService,
+    private readonly linkTypes: LinkTypesService,
   ) {}
 
   /** Any signed-in user may create a project and becomes its first admin. */
@@ -43,6 +45,7 @@ export class ProjectsService {
         reason: 'project creator',
       });
       for (const t of DEFAULT_ITEM_TYPES) await this.itemTypes.create(trx, p.id, user.id, t);
+      for (const t of DEFAULT_LINK_TYPES) await this.linkTypes.create(trx, p.id, user.id, t);
       return p.id;
     });
     return this.getById(projectId, user);
