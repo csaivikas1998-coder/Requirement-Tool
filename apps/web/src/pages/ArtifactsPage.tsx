@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { ProjectView } from '@rm/domain';
+import { EMPTY_DOC, richTextToPlain, type ProjectView, type RichTextDoc } from '@rm/domain';
+import { RichTextEditor } from '../components/RichText';
 import { api } from '../api';
 
 export function ArtifactsPage({ project }: { project: ProjectView }) {
@@ -15,10 +16,14 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
   const qc = useQueryClient();
   const [newType, setNewType] = useState('SystemReq');
   const [newTitle, setNewTitle] = useState('');
+  const [newContent, setNewContent] = useState<RichTextDoc>(EMPTY_DOC);
+  const [editorKey, setEditorKey] = useState(0);
   const create = useMutation({
-    mutationFn: () => api.createArtifact(P, { itemType: newType, title: newTitle }),
+    mutationFn: () => api.createArtifact(P, { itemType: newType, title: newTitle, content: richTextToPlain(newContent) ? newContent : undefined }),
     onSuccess: (a) => {
       setNewTitle('');
+      setNewContent(EMPTY_DOC);
+      setEditorKey((k) => k + 1);
       void qc.invalidateQueries({ queryKey: ['artifacts', P] });
       setParams({ artifact: a.key });
     },
@@ -70,12 +75,13 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
       {list.data && <p className="muted small">{list.data.total} artifacts</p>}
       {project.myPermissions.includes('artifact.create') && (
         <form
-          className="card row"
+          className="card"
           onSubmit={(e) => {
             e.preventDefault();
             create.mutate();
           }}
         >
+          <div className="row">
           <strong>New artifact</strong>
           <select value={newType} onChange={(e) => setNewType(e.target.value)}>
             {types.data?.map((t) => (
@@ -88,6 +94,8 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
           <button className="primary" disabled={!newTitle.trim()}>
             Create
           </button>
+          </div>
+          <RichTextEditor key={editorKey} value={newContent} onChange={setNewContent} />
         </form>
       )}
     </div>

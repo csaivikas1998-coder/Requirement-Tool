@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DocumentRowView, ItemTypeView, Placement, ProjectView, UpdateArtifactInput } from '@rm/domain';
+import type { DocumentRowView, ItemTypeView, Placement, ProjectView, RichTextDoc, UpdateArtifactInput } from '@rm/domain';
 import { api } from './api';
 
 /**
@@ -24,8 +24,8 @@ export function useDocument(project: ProjectView, docId: string) {
   });
 
   const addNode = useMutation({
-    mutationFn: ({ placement, itemType, title, artifactKey }: { placement: Placement; itemType?: string; title?: string; artifactKey?: string }) =>
-      api.addNode(P, docId, docVersion(), placement, itemType ? { itemType, title: title ?? 'New item' } : undefined, artifactKey),
+    mutationFn: ({ placement, itemType, title, content, artifactKey }: { placement: Placement; itemType?: string; title?: string; content?: RichTextDoc; artifactKey?: string }) =>
+      api.addNode(P, docId, docVersion(), placement, itemType ? { itemType, title: title ?? 'New item', content } : undefined, artifactKey),
     onSettled: () => void refresh(),
   });
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { DocumentRowView, Placement, RichTextDoc } from '@rm/domain';
+import { EMPTY_DOC, richTextToPlain, type DocumentRowView, type Placement, type RichTextDoc } from '@rm/domain';
 import type { DocumentState } from '../useDocument';
 import { RichTextEditor, RichTextView } from './RichText';
 
@@ -223,6 +223,9 @@ function AddItem({
   const [itemType, setItemType] = useState(types.some((t) => t.key === defaultType) ? defaultType : types[0]?.key ?? 'Heading');
   const [title, setTitle] = useState('');
   const [reuseKey, setReuseKey] = useState('');
+  const [content, setContent] = useState<RichTextDoc>(EMPTY_DOC);
+  // Headings are just a title; every other type gets its statement written in the same step.
+  const wantsText = state.typesByKey.get(itemType)?.definition.presentation !== 'heading';
   if (!alwaysOpen) return null;
   return (
     <form
@@ -230,7 +233,9 @@ function AddItem({
       onSubmit={(e) => {
         e.preventDefault();
         state.addNode.mutate(
-          mode === 'new' ? { placement, itemType, title: title.trim() } : { placement, artifactKey: reuseKey.trim().toUpperCase() },
+          mode === 'new'
+            ? { placement, itemType, title: title.trim(), content: wantsText && richTextToPlain(content) ? content : undefined }
+            : { placement, artifactKey: reuseKey.trim().toUpperCase() },
           { onSuccess: onDone },
         );
       }}
@@ -254,13 +259,31 @@ function AddItem({
         ) : (
           <input autoFocus className="grow" placeholder="Artifact key, e.g. SYS-0042" value={reuseKey} onChange={(e) => setReuseKey(e.target.value)} />
         )}
-        <button className="primary" disabled={mode === 'new' ? !title.trim() : !reuseKey.trim()}>
-          Add
-        </button>
-        <button type="button" onClick={onDone}>
-          Cancel
-        </button>
+        {!(mode === 'new' && wantsText) && (
+          <>
+            <button className="primary" disabled={mode === 'new' ? !title.trim() : !reuseKey.trim()}>
+              Add
+            </button>
+            <button type="button" onClick={onDone}>
+              Cancel
+            </button>
+          </>
+        )}
       </div>
+      {mode === 'new' && wantsText && (
+        <>
+          <RichTextEditor value={content} onChange={setContent} />
+          <div className="row">
+            <span className="muted small grow">Write the requirement statement, e.g. “The system shall …”. You can also leave it empty and add it later.</span>
+            <button className="primary" disabled={!title.trim()}>
+              Add
+            </button>
+            <button type="button" onClick={onDone}>
+              Cancel
+            </button>
+          </div>
+        </>
+      )}
     </form>
   );
 }
