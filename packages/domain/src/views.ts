@@ -38,6 +38,12 @@ export interface ItemTypeView {
   schemaVersion: number;
   definition: ItemTypeDefinition;
   updatedAt: string;
+  /**
+   * The ID the next new item of this type will get in this project (list endpoint only).
+   * Numbering is per project and per prefix, and only moves forward: deleting an item
+   * never frees its number and never renumbers other items.
+   */
+  nextKey?: string;
 }
 
 export interface ArtifactVersionView {

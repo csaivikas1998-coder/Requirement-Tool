@@ -25,6 +25,7 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
       setNewContent(EMPTY_DOC);
       setEditorKey((k) => k + 1);
       void qc.invalidateQueries({ queryKey: ['artifacts', P] });
+      void qc.invalidateQueries({ queryKey: ['itemTypes', P] });
       setParams({ artifact: a.key });
     },
   });

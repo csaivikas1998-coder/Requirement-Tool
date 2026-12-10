@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   checkItemTypeEvolution,
+  formatArtifactKey as formatKey,
   CreateItemTypeSchema,
   ItemTypeDefinitionSchema,
   type CreateItemTypeInput,
@@ -26,6 +27,14 @@ export class ItemTypesService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly audit: AuditService,
   ) {}
+
+  /** Last number handed out per prefix in one project. A prefix with no row yet starts at 1. */
+  async nextKeys(projectId: string): Promise<Map<string, string>> {
+    const rows = await this.db.selectFrom('id_counters').select(['prefix', 'last_value']).where('project_id', '=', projectId).execute();
+    const last = new Map(rows.map((r) => [r.prefix, Number(r.last_value)]));
+    const types = await this.list(projectId);
+    return new Map(types.map((t) => [t.prefix, formatKey(t.prefix, (last.get(t.prefix) ?? 0) + 1)]));
+  }
 
   static toView(t: LoadedItemType): ItemTypeView {
     return { id: t.id, key: t.key, prefix: t.prefix, schemaVersion: t.schemaVersion, definition: t.definition, updatedAt: t.updatedAt.toISOString() };

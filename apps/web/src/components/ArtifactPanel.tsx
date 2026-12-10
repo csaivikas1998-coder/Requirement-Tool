@@ -55,7 +55,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
       {a && (
         <>
           <h2>{a.title}</h2>
-          {a.deletedAt && <p className="warn">Deleted {new Date(a.deletedAt).toLocaleString()}. The ID stays reserved and its history is kept.</p>}
+          {a.deletedAt && <p className="warn">Deleted {new Date(a.deletedAt).toLocaleString()}. The ID stays reserved and its history is kept. IDs are never reused, and other items are not renumbered.</p>}
           <div className="tabs">
             {(['details', 'links', 'impact', 'history', 'audit'] as const).map((t) => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
@@ -125,6 +125,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                     del.mutate();
                   }}
                 >
+                  <p className="muted small">The ID {a.key} stays reserved after deletion: it is never given to another item, and no other item is renumbered.</p>
                   <input placeholder="Reason for deletion" value={reason} onChange={(e) => setReason(e.target.value)} />
                   <button className="danger" disabled={!reason.trim()}>
                     Delete artifact

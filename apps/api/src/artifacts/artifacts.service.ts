@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import {
+  formatArtifactKey as formatKey,
   canonicalJson,
   EMPTY_DOC,
   richTextToPlain,
@@ -190,7 +191,7 @@ export class ArtifactsService {
       .onConflict((oc) => oc.columns(['project_id', 'prefix']).doUpdateSet({ last_value: sql`id_counters.last_value + 1` }))
       .returning('last_value')
       .executeTakeFirstOrThrow();
-    return `${prefix}-${String(row.last_value).padStart(4, '0')}`;
+    return formatKey(prefix, Number(row.last_value));
   }
 
   private assertStatus(type: LoadedItemType, status: string): void {

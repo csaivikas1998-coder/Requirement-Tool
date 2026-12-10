@@ -159,6 +159,7 @@ function RemoveButton({ state, row }: { state: DocumentState; row: DocumentRowVi
       <p className="small">
         Remove {row.artifact.key} {kids ? `and the items under it ` : ''}from this document.
       </p>
+      <p className="muted small">IDs are permanent: {row.artifact.key} stays reserved even if deleted, and no other item is renumbered.</p>
       <input autoFocus placeholder="Reason (required, goes to the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} />
       {state.can.deleteArtifacts && (
         <label className="small">
@@ -238,6 +239,8 @@ function AddItem({
   const [content, setContent] = useState<RichTextDoc>(EMPTY_DOC);
   // Headings are just a title; every other type gets its statement written in the same step.
   const wantsText = state.typesByKey.get(itemType)?.definition.presentation !== 'heading';
+  const nextKey = state.typesByKey.get(itemType)?.nextKey;
+  const typeName = (state.typesByKey.get(itemType)?.definition.name ?? 'item').toLowerCase();
   if (!alwaysOpen) return null;
   return (
     <form
@@ -282,6 +285,12 @@ function AddItem({
           </>
         )}
       </div>
+      {mode === 'new' && nextKey && (
+        <p className="muted small add-next-id">
+          This {typeName} will get the ID <b>{nextKey}</b>. IDs are given by the tool, numbered per project, and permanent: a number is never reused or
+          renumbered, even if the item is deleted later.
+        </p>
+      )}
       {mode === 'new' && wantsText && (
         <>
           <RichTextEditor value={content} onChange={setContent} />

@@ -126,6 +126,12 @@ Every item you add to a document has an **item type**. New projects start with t
 Three ideas are worth knowing:
 
 - **Permanent IDs.** Each new item gets an ID made from its type's prefix and a number, like `SYS-0001`. That ID belongs to the item forever. It never changes when you move the item, and it is never given to another item, even if the original is deleted. This is what lets people refer to "SYS-0004" in emails, tests and contracts.
+
+  The numbers are counted **per project and per prefix**. Every new project starts at `SYS-0001`, `STK-0001` and so on, no matter what other projects contain. Within one project the counter only moves forward:
+
+  - If you create an item by mistake (for example a sub-heading that you forgot to switch from *System Requirement* to *Heading*) and then delete it, its number stays used. The next system requirement gets the number after it, so you may see `SYS-0002` as your first "real" requirement. That is expected.
+  - Deleting an item never renumbers the others. `SYS-0002` stays `SYS-0002`, so nothing that refers to it (emails, test reports, contracts) breaks.
+  - The add form tells you which ID the new item will get before you click **Add**, so you can check the type drop-down first.
 - **Statuses.** Each type has a list of statuses. Requirements go *Draft → In Review → Approved → Implemented → Verified → Deprecated*. A status marked with a 🔒 (normally **Approved**) **locks** the item: after that, only an admin can change it.
 - **Attributes.** Extra fields for a type. For example, a System Requirement has *Verification method* (Test, Analysis, Inspection or Demonstration) and *Safety relevant* (yes or no). Every item also has a **priority** (low, medium, high or critical).
 
