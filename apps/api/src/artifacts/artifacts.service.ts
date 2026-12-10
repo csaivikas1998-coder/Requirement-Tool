@@ -264,7 +264,28 @@ export class ArtifactsService {
         .where('key', '=', newKey)
         .where('deleted_at', 'is', null)
         .executeTakeFirst();
-      if (holder) throw conflict(`${newKey} is already used by another item`);
+      if (holder) {
+        // Say which item holds it and where, so the user can go and look.
+        const h = await trx
+          .selectFrom('artifacts as a')
+          .innerJoin('artifact_versions as v', 'v.id', 'a.current_version_id')
+          .innerJoin('item_types as t', 't.id', 'a.item_type_id')
+          .select(['a.key', 'v.title', 'v.status', 't.key as item_type'])
+          .where('a.id', '=', holder.id)
+          .executeTakeFirstOrThrow();
+        const docs = await trx
+          .selectFrom('document_nodes as n')
+          .innerJoin('documents as d', 'd.id', 'n.document_id')
+          .select(['d.id', 'd.title'])
+          .where('n.artifact_id', '=', holder.id)
+          .where('n.removed_at', 'is', null)
+          .where('d.deleted_at', 'is', null)
+          .execute();
+        const where = docs.length ? `in ${docs.map((d) => `"${d.title}"`).join(', ')}` : 'not placed in any document (it may have been removed from a document but not deleted)';
+        throw conflict(`${newKey} is already used by "${h.title}" (${h.status}), ${where}. Open it to delete it or give it another ID first.`, {
+          holder: { key: h.key, title: h.title, status: h.status, itemType: h.item_type, deleted: false, documents: docs },
+        });
+      }
       await trx.updateTable('artifacts').set({ key: newKey }).where('id', '=', a.id).execute();
       await this.audit.append(trx, {
         projectId: ctx.projectId,
