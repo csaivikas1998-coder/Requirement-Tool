@@ -2,6 +2,8 @@
 
 This continues the main tutorial. You need a project with a few requirements in it. The screenshots use a small brake-by-wire example (stakeholder needs, system requirements, software requirements and test cases), but any project works.
 
+Want a complete exercise with every requirement, link and expected result spelled out? Follow the [worked example](worked-example.md).
+
 ## Getting the new version
 
 If you already have the app from part 1, stop both Terminal windows (Ctrl+C), then in the `Requirement-Tool` folder run:
