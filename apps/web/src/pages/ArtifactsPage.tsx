@@ -37,7 +37,7 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
       <p className="muted small">
         {project.publishedAt
           ? `Published ${new Date(project.publishedAt).toLocaleDateString()} (first baseline): IDs are frozen. Retired IDs, never given out again: ${retired.data?.keys.length ? retired.data.keys.join(', ') : 'none yet'}.`
-          : "Not published yet: until the project's first baseline, an admin can change IDs, and deleting the newest item frees its number."}
+          : "Not published yet: until the project's first baseline, an admin can change IDs (item panel → Change ID), and a deleted item's ID is free again."}
       </p>
       <div className="row">
         <input className="grow" placeholder="Search by ID or text" value={q} onChange={(e) => setQ(e.target.value)} />

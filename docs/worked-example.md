@@ -102,7 +102,7 @@ In the sidebar, under **Documents**, type `AEB Requirements Specification` in th
 
 The IDs in this exercise assume a **fresh project** where you add the items exactly in the order given. Each type counts on its own (STK-0001, STK-0002 …, SYS-0001 …), so a mistake only shifts the numbers of that one type. You can put numbering right as long as you have **not yet created a baseline** (Part 6):
 
-- **You created an item with the wrong type** (for example a System Requirement where you wanted a Heading): hover over it, click **Remove**, write a reason, tick **Also delete artifacts not used in any other document**, and click **Remove**. If it was the newest item of that type, its number is freed and the next item gets it again. Then add the correct item.
+- **You created an item with the wrong type** (for example a System Requirement where you wanted a Heading): hover over it, click **Remove**, write a reason, tick **Also delete artifacts not used in any other document**, and click **Remove**. Before the first baseline a deleted item does not keep its ID, so its number is free again: if it was the highest number of that type, the next item gets it; otherwise an admin can give it to an item with **Change ID**. Then add the correct item. (Removing *without* ticking the box only takes the item out of the document; it still exists and keeps its ID.)
 - **A number was skipped or is in the wrong order**: open the item (click its blue ID), and on the **Details** tab click **Change ID** (admins only) to give it the ID from the tables.
 
 After the first baseline the IDs are frozen for good, so do this before Part 6.

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { ProjectView } from '@rm/domain';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { RichTextView } from './RichText';
 import { ImpactTab, LinksTab, useTraceRefresh } from './Traceability';
 
@@ -58,7 +58,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
           {a.deletedAt && (
             <p className="warn">
               Deleted {new Date(a.deletedAt).toLocaleString()}. Its history is kept, and other items were not renumbered.{' '}
-              {project.publishedAt ? 'The project is published, so this ID is retired and will never be given to another item.' : 'The project is not published yet, so this number can be given to a new item.'}
+              {project.publishedAt ? 'The project is published, so this ID is retired and will never be given to another item.' : 'The project is not published yet, so this item no longer holds its ID: the number is free again.'}
             </p>
           )}
           <div className="tabs">
@@ -122,7 +122,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
               ) : (
                 <p className="muted small">Not placed in any document.</p>
               )}
-              {!a.deletedAt && <RenumberForm project={project} artifactKey={a.key} />}
+              {!a.deletedAt && <RenumberForm key={a.key} project={project} artifactKey={a.key} />}
               {!a.deletedAt && project.myPermissions.includes('artifact.delete') && !a.documents?.length && (
                 <form
                   className="danger-zone"
@@ -135,7 +135,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                     No other item is renumbered.{' '}
                     {project.publishedAt
                       ? `The project is published, so ${a.key} is retired after deletion and never given to another item.`
-                      : `Until the project's first baseline, a deleted number can be given out again.`}
+                      : `Until the project's first baseline, a deleted item does not keep its ID: the number is free again.`}
                   </p>
                   <input placeholder="Reason for deletion" value={reason} onChange={(e) => setReason(e.target.value)} />
                   <button className="danger" disabled={!reason.trim()}>
@@ -233,7 +233,7 @@ function RenumberForm({ project, artifactKey }: { project: ProjectView; artifact
         <input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="e.g. SYS-0001" />
         <input className="grow" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required, goes to the audit log)" />
       </div>
-      {go.error && <p className="error small">{(go.error as Error).message}</p>}
+      {go.error && <RenumberError project={project} error={go.error} />}
       <div className="row">
         <button className="primary" disabled={!reason.trim() || !newKey.trim() || newKey.trim().toUpperCase() === artifactKey || go.isPending}>
           Change ID
@@ -243,5 +243,37 @@ function RenumberForm({ project, artifactKey }: { project: ProjectView; artifact
         </button>
       </div>
     </form>
+  );
+}
+
+interface Holder {
+  key: string;
+  title: string;
+  status: string;
+  documents: { id: string; title: string }[];
+}
+
+/** A failed Change ID. When the ID is taken, link straight to the item that has it. */
+function RenumberError({ project, error }: { project: ProjectView; error: Error }) {
+  const holder = error instanceof ApiError ? (error.details as { holder?: Holder } | undefined)?.holder : undefined;
+  if (!holder) return <p className="error small">{error.message}</p>;
+  const P = project.key;
+  return (
+    <div className="error small">
+      <p>
+        {holder.key} is already used by <b>{holder.title}</b> ({holder.status}).{' '}
+        {holder.documents.length ? 'It is in ' : 'It is not placed in any document: it was probably removed from a document but not deleted.'}
+        {holder.documents.map((d, i) => (
+          <span key={d.id}>
+            {i > 0 && ', '}
+            <Link to={`/p/${P}/d/${d.id}?artifact=${holder.key}`}>{d.title}</Link>
+          </span>
+        ))}
+      </p>
+      <p>
+        <Link to={`/p/${P}?artifact=${holder.key}`}>Open {holder.key}</Link> to delete it (before the first baseline a deleted item frees its ID) or give it
+        another ID, then try again.
+      </p>
+    </div>
   );
 }

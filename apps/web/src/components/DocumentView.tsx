@@ -163,7 +163,7 @@ function RemoveButton({ state, row }: { state: DocumentState; row: DocumentRowVi
         No other item is renumbered.{' '}
         {state.project.publishedAt
           ? `If you also delete ${row.artifact.key}, its ID is retired for good.`
-          : "Until the project's first baseline, a deleted item's number can be given out again."}
+          : "Until the project's first baseline, a deleted item does not keep its ID: the number is free again."}
       </p>
       <input autoFocus placeholder="Reason (required, goes to the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} />
       {state.can.deleteArtifacts && (

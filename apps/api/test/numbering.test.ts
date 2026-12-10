@@ -89,6 +89,17 @@ describe('before publication', () => {
     expect(await createSys(p, 'c')).toBe('SYS-0002');
   });
 
+  it('never lets a deleted item block an ID, whatever its number', async () => {
+    const p = await project();
+    await createSys(p, 'one');
+    await createSys(p, 'two (mistake)');
+    await createSys(p, 'three');
+    await del(p, 'SYS-0002'); // not the highest
+    expect(await nextKey(p)).toBe('SYS-0004'); // new items follow the highest live number
+    await renumber(admin, p, 'SYS-0003', 'SYS-0002').expect(200); // the deleted number is free
+    expect(await nextKey(p)).toBe('SYS-0003');
+  });
+
   it('keeps other items unchanged when one is deleted', async () => {
     const p = await project();
     await createSys(p, 'first');
@@ -97,12 +108,25 @@ describe('before publication', () => {
     expect((await admin.get(`${base(p)}/artifacts/SYS-0002`).expect(200)).body.title).toBe('kept');
   });
 
+  it('names the document when the item holding the ID is placed in one', async () => {
+    const p = await project();
+    const d = (await admin.post(`${base(p)}/documents`, { title: 'AEB spec' }).expect(201)).body.id;
+    await admin.post(`${base(p)}/documents/${d}/nodes`, { placement: { parentNodeId: null, afterNodeId: null }, create: { itemType: 'SystemReq', title: 'Avoid collisions' } }, 1).expect(201);
+    await createSys(p, 'Detect vehicles ahead');
+    const r = await renumber(admin, p, 'SYS-0002', 'SYS-0001').expect(409);
+    expect(r.body.error.message).toContain('"AEB spec"');
+    expect(r.body.error.details.holder.documents).toEqual([{ id: d, title: 'AEB spec' }]);
+  });
+
   it('checks who may renumber and which IDs are allowed', async () => {
     const p = await project();
     await createSys(p, 'a');
     await createSys(p, 'b');
     await renumber(author, p, 'SYS-0002', 'SYS-0005').expect(403);
-    await renumber(admin, p, 'SYS-0002', 'SYS-0001').expect(409); // held by a live item
+    // Held by a live item: the error names it so the user can go and look.
+    const taken = await renumber(admin, p, 'SYS-0002', 'SYS-0001').expect(409);
+    expect(taken.body.error.message).toContain('"a"');
+    expect(taken.body.error.details.holder).toMatchObject({ key: 'SYS-0001', title: 'a', status: 'Draft', documents: [] });
     await renumber(admin, p, 'SYS-0002', 'STK-0009').expect(422); // prefix belongs to the type
     await renumber(admin, p, 'SYS-0002', 'SYS-0000').expect(422);
     await renumber(admin, p, 'SYS-0002', 'SYS-12').expect(400);
