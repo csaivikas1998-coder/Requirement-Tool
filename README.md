@@ -24,7 +24,43 @@ deploy            Docker Compose for PostgreSQL and Keycloak (realm "rm" with te
 docs              Design notes
 ```
 
-## Run it locally
+## Try it on a Mac (no Docker, no Keycloak)
+
+Uses Homebrew. Paste these into Terminal. If you don't have Homebrew yet, install it first from https://brew.sh.
+
+One-time setup:
+
+```bash
+brew install node pnpm postgresql@16
+brew services start postgresql@16
+"$(brew --prefix postgresql@16)/bin/psql" postgres -c "CREATE ROLE rm LOGIN PASSWORD 'rm' CREATEDB;"
+"$(brew --prefix postgresql@16)/bin/createdb" -O rm rm_dev
+
+git clone https://github.com/csaivikas1998-coder/Requirement-Tool.git
+cd Requirement-Tool
+pnpm install
+pnpm --filter @rm/domain build
+```
+
+The repository is private, so `git clone` asks you to sign in to GitHub. Running `gh auth login` first, or using GitHub Desktop, is the easiest way.
+
+Then start the app in two Terminal windows, both opened in the `Requirement-Tool` folder:
+
+```bash
+# Window 1: the API (creates the database tables on first start)
+cd apps/api && AUTH_MODE=dev pnpm dev
+```
+
+```bash
+# Window 2: the web app
+cd apps/web && pnpm dev
+```
+
+Open http://localhost:5173 and sign in with any username, for example `coca`. Development sign-in has no password, so only use it on your own machine. To try roles, sign in as a second user in a private window, then add that user under **Members**.
+
+To stop, press Ctrl+C in both windows. Your data stays in the local `rm_dev` database.
+
+## Run it locally (Docker and Keycloak)
 
 Requirements: Node 20+, pnpm 10, Docker (or your own PostgreSQL 16).
 
