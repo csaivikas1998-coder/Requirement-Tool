@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DocumentRowView, ItemTypeView, Placement, ProjectView, RichTextDoc, UpdateArtifactInput } from '@rm/domain';
+import type { BatchUpdateArtifactsInput, DocumentRowView, ItemTypeView, Placement, ProjectView, RichTextDoc, UpdateArtifactInput } from '@rm/domain';
 import { api } from './api';
 
 /**
@@ -22,6 +22,15 @@ export function useDocument(project: ProjectView, docId: string) {
       if (a) void qc.invalidateQueries({ queryKey: ['artifact', P, a.key] });
       // A semantic edit can make links suspect anywhere in the project.
       for (const k of ['artifactLinks', 'links', 'impact', 'coverage', 'matrix']) void qc.invalidateQueries({ queryKey: [k, P] });
+    },
+  });
+
+  /** Grid fill and paste: many rows in one all-or-nothing request. */
+  const batchUpdate = useMutation({
+    mutationFn: (input: BatchUpdateArtifactsInput) => api.batchUpdate(P, input),
+    onSettled: () => {
+      void refresh();
+      for (const k of ['artifact', 'artifacts', 'artifactLinks', 'links', 'impact', 'coverage', 'matrix']) void qc.invalidateQueries({ queryKey: [k, P] });
     },
   });
 
@@ -92,7 +101,7 @@ export function useDocument(project: ProjectView, docId: string) {
   };
   const canEditRow = (row: DocumentRowView) => project.myPermissions.includes('artifact.edit') && (!row.artifact.locked || can.editLocked);
 
-  return { project, tree, itemTypes, rows, typesByKey, updateArtifact, addNode, moveNode, removeNode, moves, can, canEditRow, childrenOf };
+  return { project, tree, itemTypes, rows, typesByKey, updateArtifact, batchUpdate, addNode, moveNode, removeNode, moves, can, canEditRow, childrenOf };
 }
 
 export type DocumentState = ReturnType<typeof useDocument>;

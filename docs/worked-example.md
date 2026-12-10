@@ -258,7 +258,13 @@ Double-click a cell, pick or type the value, and it saves right away (press **En
 | TC-0003 | medium | | | | | Unit | | |
 | RSK-0001 | high | | | | | | `4` | `2` |
 
-A cell that doesn't apply to an item (for example ASIL on a stakeholder need) simply does not open when you double-click it.
+A cell that doesn't apply to an item (for example ASIL on a stakeholder need, or anything except the title on a gray heading row) simply does not open when you double-click it.
+
+**Shortcut for repeated values.** Many rows get the same value (*Test* in Verification method, *Yes* in Safety relevant, *Driver clinic, March 2026* in Source). Type it once, click that cell, and drag the small blue square at its bottom-right corner down over the next rows. Every covered row gets the value, each as its own new version; rows where it does not fit (headings, other item types) are skipped. You can also copy a cell with **⌘C**, select other cells (click, then Shift-click) and paste with **⌘V**.
+
+![Source filled down from STK-0001 to STK-0005 with the fill handle](worked-example-images/c-fill.png)
+
+**Tip:** the grid is wider than the screen with this many columns. Click the 📌 in the **ID** and **Title** headings to freeze them, so you always see which row you are on while you scroll right.
 
 ### Step 3.3: Set the statuses
 
@@ -287,10 +293,10 @@ A link always goes **from the lower-level item to the higher-level one**. So you
 1. In the document view, click the blue ID of the *From* item (for example **SYS-0001**). A side panel opens on the right.
 2. Click the **Links** tab.
 3. Under **Add a link**, open the drop-down that says *choose a link type…* and pick the link type from the **first group** (*This item is the lower level*): `satisfies`, `verifies` or `mitigates`.
-4. In the box below, type the *To* ID (for example `STK-0001`). A suggestion list appears; you can pick from it or just finish typing.
+4. The box below opens a list of all items with their ID and title, grouped by type. Click the *To* item (for example `STK-0001`). To find it faster, type part of its ID or title, or pick a type in the **All types** drop-down.
 5. Click **Link**.
 
-![Adding a link from SW-0002 to SYS-0002](worked-example-images/d-add-link.png)
+![Adding a link from SYS-0001: after choosing derives from, the list of items opens, grouped by type](worked-example-images/d-add-link.png)
 
 The link appears under **Upstream** in the panel. You can then click the next blue ID in the document; the panel switches to that item and stays on the Links tab.
 

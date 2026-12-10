@@ -1,86 +1,72 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PRIORITIES, type AttributeDefinition, type DocumentRowView, type UpdateArtifactInput } from '@rm/domain';
+import { PRIORITIES, type AttributeDefinition, type BatchUpdateArtifactsInput, type DocumentRowView, type UpdateArtifactInput } from '@rm/domain';
 import type { DocumentState } from '../useDocument';
+import { ApiError } from '../api';
+import { toast } from './Toast';
+import { attrEditor, describeSkipped, display, fillValue, parseClipboard, planWrites, type CellEditor, type CellWrite, type Column } from './gridCells';
 
-/** A grid column: a built-in field or a custom attribute. */
-interface Column {
-  id: string;
-  label: string;
-  width?: number;
-  value: (r: DocumentRowView) => unknown;
-  /** Present when the cell can be edited inline for this row. */
-  editor?: (r: DocumentRowView) => CellEditor | null;
-}
-
-type CellEditor =
-  | { kind: 'text'; toPatch: (v: string) => UpdateArtifactInput }
-  | { kind: 'number'; integer: boolean; toPatch: (v: number | null) => UpdateArtifactInput }
-  | { kind: 'date'; toPatch: (v: string | null) => UpdateArtifactInput }
-  | { kind: 'select'; options: string[]; allowEmpty: boolean; toPatch: (v: string | null) => UpdateArtifactInput }
-  | { kind: 'boolean'; toPatch: (v: boolean | null) => UpdateArtifactInput }
-  | { kind: 'multi'; options: string[]; toPatch: (v: string[] | null) => UpdateArtifactInput };
+type BatchPatch = BatchUpdateArtifactsInput['items'][number]['patch'];
 
 const DEFAULT_VISIBLE = ['outline', 'key', 'title', 'type', 'status', 'priority', 'links', 'suspect', 'text', '__p2'];
 
-function display(v: unknown): string {
-  if (v === undefined || v === null) return '';
-  if (Array.isArray(v)) return v.join(', ');
-  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-  return String(v);
+/** Selected cells: one column, rows from `anchor` to `focus` (node ids, so a refresh keeps them). */
+interface Selection {
+  col: string;
+  anchor: string;
+  focus: string;
 }
 
-function attrEditor(def: AttributeDefinition): CellEditor {
-  const patch = (v: unknown): UpdateArtifactInput => ({ attributes: { [def.key]: v } });
-  switch (def.type) {
-    case 'integer':
-    case 'number':
-      return { kind: 'number', integer: def.type === 'integer', toPatch: patch };
-    case 'boolean':
-      return { kind: 'boolean', toPatch: patch };
-    case 'date':
-      return { kind: 'date', toPatch: patch };
-    case 'enum':
-      return { kind: 'select', options: def.options ?? [], allowEmpty: !def.required, toPatch: patch };
-    case 'multi_enum':
-      return { kind: 'multi', options: def.options ?? [], toPatch: patch };
-    default:
-      return { kind: 'text', toPatch: (v) => patch(v === '' ? null : v) };
+function loadList(key: string): string[] | null {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+  } catch {
+    return null;
   }
 }
 
-/** DOORS-style module grid: hierarchical rows, configurable columns, filters, inline editing. */
+/** DOORS-style module grid: hierarchical rows, configurable and freezable columns, filters, inline editing, fill and paste. */
 export function GridView({ state, docId }: { state: DocumentState; docId: string }) {
   const [, setParams] = useSearchParams();
   const storageKey = `rm.grid.columns.${docId}`;
+  const pinKey = `rm.grid.pinned.${docId}`;
   const [visible, setVisible] = useState<string[]>(() => {
-    try {
-      const saved: string[] | null = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-      if (!saved) return DEFAULT_VISIBLE;
-      // Column choices saved before Phase 2 get the new Links and Suspect columns once.
-      return saved.includes('__p2') ? saved : [...saved, 'links', 'suspect', '__p2'];
-    } catch {
-      return DEFAULT_VISIBLE;
-    }
+    const saved = loadList(storageKey);
+    if (!saved) return DEFAULT_VISIBLE;
+    // Column choices saved before Phase 2 get the new Links and Suspect columns once.
+    return saved.includes('__p2') ? saved : [...saved, 'links', 'suspect', '__p2'];
   });
+  const [pinned, setPinned] = useState<string[]>(() => loadList(pinKey) ?? []);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<{ nodeId: string; col: string } | null>(null);
   const [showPicker, setShowPicker] = useState(false);
+  const [sel, setSel] = useState<Selection | null>(null);
+  /** Row index the fill handle is being dragged to, while dragging. */
+  const [fillTo, setFillTo] = useState<number | null>(null);
+  const selecting = useRef(false);
+  const sinkRef = useRef<HTMLTextAreaElement>(null);
+  const headRefs = useRef(new Map<string, HTMLTableCellElement>());
+  const [lefts, setLefts] = useState<Record<string, number>>({});
+  const [, setTick] = useState(0);
+
+  const isHeading = (r: DocumentRowView) => state.typesByKey.get(r.artifact.itemType)?.definition.presentation === 'heading';
 
   const columns = useMemo<Column[]>(() => {
     const types = state.itemTypes.data ?? [];
     const typeOf = (r: DocumentRowView) => state.typesByKey.get(r.artifact.itemType);
     const base: Column[] = [
-      { id: 'outline', label: '#', width: 70, value: (r) => r.outline },
-      { id: 'key', label: 'ID', width: 100, value: (r) => r.artifact.key },
+      { id: 'outline', label: '#', width: 70, value: (r) => r.outline, onHeadings: true },
+      { id: 'key', label: 'ID', width: 100, value: (r) => r.artifact.key, onHeadings: true },
       {
         id: 'title',
         label: 'Title',
         width: 320,
         value: (r) => r.artifact.title,
         editor: () => ({ kind: 'text', toPatch: (v) => ({ title: v }) }),
+        onHeadings: true,
       },
-      { id: 'type', label: 'Type', width: 140, value: (r) => typeOf(r)?.definition.name ?? r.artifact.itemType },
+      { id: 'type', label: 'Type', width: 140, value: (r) => typeOf(r)?.definition.name ?? r.artifact.itemType, onHeadings: true },
       {
         id: 'status',
         label: 'Status',
@@ -100,12 +86,12 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
         value: (r) => r.artifact.priority,
         editor: () => ({ kind: 'select', options: [...PRIORITIES], allowEmpty: true, toPatch: (v) => ({ priority: (v as UpdateArtifactInput['priority']) ?? null }) }),
       },
-      { id: 'links', label: 'Links', width: 70, value: (r) => r.links.outgoing + r.links.incoming || '' },
-      { id: 'suspect', label: 'Suspect', width: 80, value: (r) => (r.links.suspect ? `⚠ ${r.links.suspect}` : '') },
-      { id: 'text', label: 'Text', width: 360, value: (r) => r.artifact.contentText },
-      { id: 'version', label: 'Ver.', width: 60, value: (r) => r.artifact.versionNumber },
-      { id: 'updated', label: 'Updated', width: 160, value: (r) => new Date(r.artifact.createdAt).toLocaleString() },
-      { id: 'updatedBy', label: 'Updated by', width: 120, value: (r) => r.artifact.createdBy.username },
+      { id: 'links', label: 'Links', width: 70, value: (r) => r.links.outgoing + r.links.incoming || '', onHeadings: true },
+      { id: 'suspect', label: 'Suspect', width: 80, value: (r) => (r.links.suspect ? `⚠ ${r.links.suspect}` : ''), onHeadings: true },
+      { id: 'text', label: 'Text', width: 360, value: (r) => r.artifact.contentText, onHeadings: true },
+      { id: 'version', label: 'Ver.', width: 60, value: (r) => r.artifact.versionNumber, onHeadings: true },
+      { id: 'updated', label: 'Updated', width: 160, value: (r) => new Date(r.artifact.createdAt).toLocaleString(), onHeadings: true },
+      { id: 'updatedBy', label: 'Updated by', width: 120, value: (r) => r.artifact.createdBy.username, onHeadings: true },
     ];
     // One column per attribute key across all item types; a cell is blank where the row's type lacks it.
     const attrs = new Map<string, AttributeDefinition>();
@@ -125,7 +111,18 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
     return base;
   }, [state.itemTypes.data, state.typesByKey, state.can.editLocked]);
 
-  const shown = columns.filter((c) => visible.includes(c.id));
+  /** The editor for one cell, or null where it is read-only (permissions, locked, headings). */
+  const editorFor = (c: Column, r: DocumentRowView): CellEditor | null => {
+    if (!state.canEditRow(r) || (isHeading(r) && !c.onHeadings)) return null;
+    return c.editor?.(r) ?? null;
+  };
+
+  // Frozen columns come first, in their usual order, then the rest.
+  const visibleCols = columns.filter((c) => visible.includes(c.id));
+  const shown = [...visibleCols.filter((c) => pinned.includes(c.id)), ...visibleCols.filter((c) => !pinned.includes(c.id))];
+  const pinnedShown = shown.filter((c) => pinned.includes(c.id));
+  const lastPinned = pinnedShown[pinnedShown.length - 1]?.id;
+
   const activeFilters = Object.entries(filters).filter(([, v]) => v.trim());
   const rows = state.rows.filter((r) =>
     activeFilters.every(([id, f]) => {
@@ -134,21 +131,237 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
     }),
   );
 
+  // Frozen columns stick at the measured widths of the frozen columns before them.
+  useLayoutEffect(() => {
+    let acc = 0;
+    const next: Record<string, number> = {};
+    for (const c of pinnedShown) {
+      next[c.id] = Math.floor(acc);
+      const el = headRefs.current.get(c.id);
+      // Fractional widths: rounding would leave a sliver where scrolled cells show through.
+      acc += el ? el.getBoundingClientRect().width : (c.width ?? 100);
+    }
+    if (JSON.stringify(next) !== JSON.stringify(lefts)) setLefts(next);
+  });
+  // Any header cell changing size (window resize, column shown or hidden) re-measures.
+  const resizeObs = useRef<ResizeObserver | null>(null);
+  if (!resizeObs.current && typeof ResizeObserver !== 'undefined') resizeObs.current = new ResizeObserver(() => setTick((n) => n + 1));
+  useEffect(() => () => resizeObs.current?.disconnect(), []);
+
   const toggleColumn = (id: string) => {
     const next = [...(visible.includes(id) ? visible.filter((v) => v !== id) : columns.map((c) => c.id).filter((c) => c === id || visible.includes(c))).filter((v) => v !== '__p2'), '__p2'];
     setVisible(next);
     localStorage.setItem(storageKey, JSON.stringify(next));
   };
+  const savePinned = (next: string[]) => {
+    setPinned(next);
+    localStorage.setItem(pinKey, JSON.stringify(next));
+  };
+  const togglePin = (id: string) => savePinned(pinned.includes(id) ? pinned.filter((p) => p !== id) : [...pinned, id]);
 
   const commit = (row: DocumentRowView, patch: UpdateArtifactInput) => {
     setEditing(null);
     state.updateArtifact.mutate({ row, patch });
+    focusSink();
   };
+
+  // ------------------------------------------------------------ selection
+
+  const indexOf = (nodeId: string) => rows.findIndex((r) => r.nodeId === nodeId);
+  const selCol = sel ? shown.find((c) => c.id === sel.col) : undefined;
+  const range = (() => {
+    if (!sel || !selCol) return null;
+    const a = indexOf(sel.anchor);
+    const f = indexOf(sel.focus);
+    if (a < 0 || f < 0) return null;
+    return { top: Math.min(a, f), bottom: Math.max(a, f), focus: f };
+  })();
+  const inRange = (i: number, colId: string) => !!range && sel?.col === colId && i >= range.top && i <= range.bottom;
+  const inFill = (i: number, colId: string) => {
+    if (!range || fillTo === null || sel?.col !== colId) return false;
+    return (fillTo > range.bottom && i > range.bottom && i <= fillTo) || (fillTo < range.top && i >= fillTo && i < range.top);
+  };
+
+  /** Keyboard focus goes to a hidden box so copy, paste and arrow keys work, unless a cell editor has it. */
+  function focusSink(now = false) {
+    const go = () => {
+      const a = document.activeElement;
+      if (a && a !== sinkRef.current && a.closest('table.grid') && a.matches('input, select, textarea')) return;
+      sinkRef.current?.focus({ preventScroll: true });
+    };
+    if (now) go();
+    else requestAnimationFrame(go);
+  }
+
+  const describeError = (e: Error) =>
+    e instanceof ApiError && e.isVersionConflict
+      ? 'Someone changed one of these items while you were working, so nothing was changed. The grid now shows the latest; please try again.'
+      : `Nothing was changed: ${e.message}`;
+
+  /** Fill and paste: plan the writes, then send every changed row in one all-or-nothing request. */
+  const applyWrites = (writes: CellWrite[], what: 'Fill' | 'Paste') => {
+    const plan = planWrites(writes, { isHeading, canEditRow: state.canEditRow });
+    const skipped = describeSkipped(plan.skipped);
+    if (!plan.items.length) {
+      toast(`${what}: nothing to change. ${skipped}`.trim());
+      return;
+    }
+    state.batchUpdate.mutate(
+      {
+        reason: what === 'Fill' ? 'Filled in the grid' : 'Pasted in the grid',
+        items: plan.items.map((i) => ({ key: i.row.artifact.key, version: i.row.artifact.versionNumber, patch: i.patch as BatchPatch })),
+      },
+      {
+        onSuccess: (r) => toast(`${what}: updated ${r.updated.length} item${r.updated.length === 1 ? '' : 's'}, each as a new version. ${skipped}`.trim()),
+        onError: (e) => toast(describeError(e as Error)),
+      },
+    );
+  };
+
+  const finishFill = () => {
+    if (!sel || !selCol || !range || fillTo === null) return;
+    const source = rows.slice(range.top, range.bottom + 1).filter((r) => !isHeading(r) || selCol.onHeadings);
+    const sourceValues = source.map((r) => selCol.value(r));
+    let from = range.top;
+    let to = range.bottom;
+    const writes: CellWrite[] = [];
+    if (sourceValues.length && fillTo > range.bottom) {
+      for (let i = range.bottom + 1; i <= fillTo; i++) writes.push({ row: rows[i]!, col: selCol, raw: fillValue(sourceValues, i - range.top) });
+      to = fillTo;
+    } else if (sourceValues.length && fillTo < range.top) {
+      for (let i = fillTo; i < range.top; i++) writes.push({ row: rows[i]!, col: selCol, raw: fillValue(sourceValues, i - range.top) });
+      from = fillTo;
+    }
+    if (writes.length) {
+      setSel({ col: sel.col, anchor: rows[from]!.nodeId, focus: rows[to]!.nodeId });
+      applyWrites(writes, 'Fill');
+    }
+  };
+
+  // Mouse up anywhere ends a drag-select or a fill drag.
+  useEffect(() => {
+    const up = () => {
+      selecting.current = false;
+      if (fillTo !== null) {
+        finishFill();
+        setFillTo(null);
+      }
+    };
+    window.addEventListener('mouseup', up);
+    return () => window.removeEventListener('mouseup', up);
+  });
+
+  /** Fill down (Ctrl/Cmd+D): the first selected value goes into the rest of the selection. */
+  const fillDown = () => {
+    if (!range || !selCol || range.bottom === range.top) return;
+    const src = rows[range.top]!;
+    const v = selCol.value(src);
+    applyWrites(
+      rows.slice(range.top + 1, range.bottom + 1).map((row) => ({ row, col: selCol, raw: v })),
+      'Fill',
+    );
+  };
+
+  const copyText = () => {
+    if (!range || !selCol) return '';
+    return rows
+      .slice(range.top, range.bottom + 1)
+      .map((r) => (isHeading(r) && !selCol.onHeadings ? '' : display(selCol.value(r))))
+      .join('\n');
+  };
+
+  const paste = (text: string) => {
+    if (!range || !sel) return;
+    const grid = parseClipboard(text);
+    const startCol = shown.findIndex((c) => c.id === sel.col);
+    const writes: CellWrite[] = [];
+    if (grid.length === 1 && grid[0]!.length === 1 && range.bottom > range.top) {
+      // One value onto a selection: every selected cell gets it.
+      for (let i = range.top; i <= range.bottom; i++) writes.push({ row: rows[i]!, col: shown[startCol]!, raw: grid[0]![0] });
+    } else {
+      // Several values: one per row from the first selected row down, skipping heading rows.
+      let i = range.top;
+      for (const line of grid) {
+        while (i < rows.length && isHeading(rows[i]!)) i++;
+        if (i >= rows.length) break;
+        line.forEach((raw, j) => {
+          const col = shown[startCol + j];
+          if (col) writes.push({ row: rows[i]!, col, raw });
+        });
+        i++;
+      }
+    }
+    applyWrites(writes, 'Paste');
+  };
+
+  const move = (dRow: number, dCol: number, extend: boolean) => {
+    if (!sel || !range) return;
+    if (dCol) {
+      const ci = shown.findIndex((c) => c.id === sel.col);
+      const next = shown[Math.max(0, Math.min(shown.length - 1, ci + dCol))]!;
+      const row = rows[range.focus]!;
+      setSel({ col: next.id, anchor: row.nodeId, focus: row.nodeId });
+      return;
+    }
+    const f = Math.max(0, Math.min(rows.length - 1, range.focus + dRow));
+    const node = rows[f]!.nodeId;
+    setSel(extend ? { ...sel, focus: node } : { col: sel.col, anchor: node, focus: node });
+    document.querySelector(`[data-cell="${node}|${sel.col}"]`)?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const onSinkKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!sel || !range || !selCol) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'c') {
+      // Put the text in the hidden box and select it; the browser's own copy then takes it.
+      const t = e.currentTarget;
+      t.value = copyText();
+      t.select();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      fillDown();
+      return;
+    }
+    if (mod) return; // let Cmd/Ctrl+V reach the paste event
+    const keys: Record<string, () => void> = {
+      ArrowUp: () => move(-1, 0, e.shiftKey),
+      ArrowDown: () => move(1, 0, e.shiftKey),
+      ArrowLeft: () => move(0, -1, false),
+      ArrowRight: () => move(0, 1, false),
+      Tab: () => move(0, e.shiftKey ? -1 : 1, false),
+      Escape: () => setSel(null),
+      Enter: () => startEdit(rows[range.focus]!, selCol),
+      F2: () => startEdit(rows[range.focus]!, selCol),
+    };
+    const fn = keys[e.key];
+    if (fn) {
+      e.preventDefault();
+      fn();
+    }
+  };
+
+  const startEdit = (r: DocumentRowView, c: Column) => {
+    if (editorFor(c, r)) setEditing({ nodeId: r.nodeId, col: c.id });
+  };
+
+  const pinStyle = (c: Column): React.CSSProperties | undefined => (pinned.includes(c.id) ? { position: 'sticky', left: lefts[c.id] ?? 0 } : undefined);
+  const pinClass = (c: Column) => (pinned.includes(c.id) ? `pinned ${c.id === lastPinned ? 'pinned-last' : ''}` : '');
+  const canFillCol = !!selCol?.editor;
 
   return (
     <div className="grid-wrap">
       <div className="grid-toolbar">
         <button onClick={() => setShowPicker((s) => !s)}>Columns ({shown.length})</button>
+        {pinnedShown.length > 0 && (
+          <span className="muted small">
+            📌 {pinnedShown.length} frozen{' '}
+            <button className="link" onClick={() => savePinned([])}>
+              Unfreeze all
+            </button>
+          </span>
+        )}
         {activeFilters.length > 0 && (
           <>
             <span className="muted small">
@@ -159,48 +372,128 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
             </button>
           </>
         )}
-        <span className="muted small">Double-click a cell to edit. Changes save as a new version.</span>
+        <span className="muted small grid-help">
+          Click a cell to select it, double-click to edit. Drag the small square to copy a value up or down. ⌘C / ⌘V (Ctrl on Windows) copy and paste. Each change saves as a new version.
+        </span>
       </div>
       {showPicker && (
         <div className="column-picker card">
+          <p className="picker-note muted small">Tick to show a column. Tick 📌 to freeze it, so it stays on the left while you scroll right.</p>
           {columns.map((c) => (
-            <label key={c.id}>
-              <input type="checkbox" checked={visible.includes(c.id)} onChange={() => toggleColumn(c.id)} /> {c.label}
-            </label>
+            <div key={c.id} className="picker-row">
+              <label>
+                <input type="checkbox" checked={visible.includes(c.id)} onChange={() => toggleColumn(c.id)} /> {c.label}
+              </label>
+              <label className="freeze" title="Freeze: keep this column visible while scrolling right">
+                <input type="checkbox" aria-label={`Freeze ${c.label}`} checked={pinned.includes(c.id)} onChange={() => togglePin(c.id)} />
+                📌
+              </label>
+            </div>
           ))}
         </div>
       )}
-      <div className="grid-scroll">
+      <textarea
+        ref={sinkRef}
+        className="grid-sink"
+        aria-hidden
+        tabIndex={-1}
+        onKeyDown={onSinkKey}
+        onCopy={(e) => {
+          e.clipboardData.setData('text/plain', copyText());
+          e.preventDefault();
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          paste(e.clipboardData.getData('text/plain'));
+        }}
+        onBlur={() => {
+          if (sinkRef.current) sinkRef.current.value = '';
+        }}
+      />
+      <div className={`grid-scroll ${fillTo !== null ? 'filling' : ''}`}>
         <table className="grid">
           <thead>
             <tr>
               {shown.map((c) => (
-                <th key={c.id} style={{ minWidth: c.width }}>
-                  {c.label}
+                <th
+                  key={c.id}
+                  ref={(el) => {
+                    const prev = headRefs.current.get(c.id);
+                    if (prev && prev !== el) resizeObs.current?.unobserve(prev);
+                    if (el) {
+                      headRefs.current.set(c.id, el);
+                      resizeObs.current?.observe(el);
+                    } else headRefs.current.delete(c.id);
+                  }}
+                  style={{ minWidth: c.width, ...pinStyle(c) }}
+                  className={pinClass(c)}
+                >
+                  <span className="th-label">{c.label}</span>
+                  <button
+                    className={`pin ${pinned.includes(c.id) ? 'on' : ''}`}
+                    title={pinned.includes(c.id) ? 'Unfreeze this column' : 'Freeze this column: keep it visible while scrolling right'}
+                    aria-label={pinned.includes(c.id) ? `Unfreeze ${c.label}` : `Freeze ${c.label}`}
+                    onClick={() => togglePin(c.id)}
+                  >
+                    📌
+                  </button>
                 </th>
               ))}
             </tr>
             <tr className="filters">
               {shown.map((c) => (
-                <th key={c.id}>
+                <th key={c.id} style={pinStyle(c)} className={pinClass(c)}>
                   <input placeholder="Filter" value={filters[c.id] ?? ''} onChange={(e) => setFilters({ ...filters, [c.id]: e.target.value })} />
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
-              const presentation = state.typesByKey.get(r.artifact.itemType)?.definition.presentation;
+            {rows.map((r, i) => {
+              const heading = isHeading(r);
               return (
-                <tr key={r.nodeId} className={`${presentation === 'heading' ? 'heading-row' : ''} ${r.artifact.locked ? 'locked' : ''}`}>
+                <tr key={r.nodeId} className={`${heading ? 'heading-row' : ''} ${r.artifact.locked ? 'locked' : ''}`}>
                   {shown.map((c) => {
-                    const ed = state.canEditRow(r) ? c.editor?.(r) ?? null : null;
+                    const ed = editorFor(c, r);
                     const isEditing = editing?.nodeId === r.nodeId && editing.col === c.id;
+                    const blank = heading && !c.onHeadings;
+                    const selected = inRange(i, c.id);
+                    const isFocus = selected && range?.focus === i;
+                    const showHandle = selected && i === range?.bottom && canFillCol && fillTo === null && !editing && state.can.edit;
                     return (
                       <td
                         key={c.id}
-                        className={`${ed ? 'editable' : ''} col-${c.id.replace(':', '-')} ${c.id === 'suspect' && r.links.suspect ? 'suspect-cell' : ''}`}
-                        style={c.id === 'title' ? { paddingLeft: 8 + r.depth * 18 } : undefined}
+                        data-cell={`${r.nodeId}|${c.id}`}
+                        className={[
+                          ed ? 'editable' : 'readonly',
+                          blank ? 'na' : '',
+                          `col-${c.id.replace(':', '-')}`,
+                          c.id === 'suspect' && r.links.suspect ? 'suspect-cell' : '',
+                          selected ? 'in-sel' : '',
+                          isFocus ? 'sel-focus' : '',
+                          inFill(i, c.id) ? 'fill-preview' : '',
+                          pinClass(c),
+                        ].join(' ')}
+                        style={{ ...(c.id === 'title' ? { paddingLeft: 8 + r.depth * 18 } : {}), ...pinStyle(c) }}
+                        onMouseDown={(e) => {
+                          if (e.button !== 0 || isEditing) return;
+                          const t = e.target as HTMLElement;
+                          if (t.closest('input, select, textarea')) return;
+                          if (!t.closest('button')) e.preventDefault(); // no text selection while dragging
+                          if (e.shiftKey && sel && sel.col === c.id) setSel({ ...sel, focus: r.nodeId });
+                          else setSel({ col: c.id, anchor: r.nodeId, focus: r.nodeId });
+                          if (editing) {
+                            // Leaving an open editor saves it, as clicking away always has.
+                            (document.activeElement as HTMLElement | null)?.blur();
+                            setEditing(null);
+                          }
+                          selecting.current = true;
+                          focusSink(true);
+                        }}
+                        onMouseEnter={() => {
+                          if (fillTo !== null) setFillTo(i);
+                          else if (selecting.current && sel && sel.col === c.id) setSel({ ...sel, focus: r.nodeId });
+                        }}
                         onDoubleClick={() =>
                           ed
                             ? setEditing({ nodeId: r.nodeId, col: c.id })
@@ -212,13 +505,32 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                         }
                       >
                         {isEditing && ed ? (
-                          <CellInput editor={ed} value={c.value(r)} onCommit={(p) => commit(r, p)} onCancel={() => setEditing(null)} />
-                        ) : c.id === 'key' ? (
+                          <CellInput
+                            editor={ed}
+                            value={c.value(r)}
+                            onCommit={(p) => commit(r, p)}
+                            onCancel={() => {
+                              setEditing(null);
+                              focusSink();
+                            }}
+                          />
+                        ) : blank ? null : c.id === 'key' ? (
                           <button className="key link" onClick={() => setParams({ view: 'grid', artifact: r.artifact.key })}>
                             {r.artifact.key}
                           </button>
                         ) : (
                           <span className={c.id === 'text' ? 'clamp' : ''}>{display(c.value(r))}</span>
+                        )}
+                        {showHandle && (
+                          <span
+                            className="fill-handle"
+                            title="Drag up or down to copy this value into the neighbouring rows"
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              setFillTo(i);
+                            }}
+                          />
                         )}
                       </td>
                     );

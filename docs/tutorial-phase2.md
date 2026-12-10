@@ -23,7 +23,7 @@ Links connect a lower-level item to the higher-level one it depends on, for exam
 1. Open any requirement (click its blue ID) to show the side panel.
 2. Go to the **Links** tab.
 3. Under **Add a link**, pick a link type. The first group is for "this item depends on the other one", the second for "the other item depends on this one".
-4. Type the other item's ID (or words from its title) and press **Link**.
+4. The box below opens a list of the project's items, grouped by type, with ID and title. Click one, or type part of an ID or title to narrow the list (the **All types** drop-down shows one type only). Then press **Link**. Items already linked this way, and headings, are left out.
 
 The panel lists **Upstream** links (what this item depends on) and **Downstream** links (what depends on it). In the document and grid views, a 🔗 badge shows how many links each item has.
 

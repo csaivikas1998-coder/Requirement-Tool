@@ -73,6 +73,40 @@ export const UpdateArtifactSchema = z
   .refine((v) => Object.keys(v).some((k) => k !== 'reason'), 'nothing to update');
 export type UpdateArtifactInput = z.infer<typeof UpdateArtifactSchema>;
 
+/**
+ * Several edits applied together (grid fill and paste). All of them succeed or
+ * none does; each changed item still gets its own version and audit entry.
+ */
+export const BATCH_UPDATE_MAX = 500;
+export const BatchUpdateArtifactsSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            key: ArtifactKeySchema,
+            /** The version the client saw (the same check as If-Match). */
+            version: z.number().int().min(1),
+            patch: z
+              .object({
+                title: z.string().trim().min(1).max(500).optional(),
+                status: z.string().optional(),
+                priority: PrioritySchema.nullable().optional(),
+                attributes: z.record(z.unknown()).optional(),
+              })
+              .strict()
+              .refine((v) => Object.keys(v).length > 0, 'nothing to update'),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(BATCH_UPDATE_MAX)
+      .refine((items) => new Set(items.map((i) => i.key)).size === items.length, 'each item may appear only once'),
+    reason: ReasonSchema.optional(),
+  })
+  .strict();
+export type BatchUpdateArtifactsInput = z.infer<typeof BatchUpdateArtifactsSchema>;
+
 export const DeleteSchema = z.object({ reason: ReasonSchema }).strict();
 
 export const CreateDocumentSchema = z

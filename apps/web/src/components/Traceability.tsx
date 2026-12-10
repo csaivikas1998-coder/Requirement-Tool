@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { ArtifactRef, ImpactDirection, LinkView, ProjectView } from '@rm/domain';
+import type { ArtifactRef, ArtifactView, ImpactDirection, LinkView, ProjectView } from '@rm/domain';
 import { api } from '../api';
 import { toast } from './Toast';
+import { ArtifactPicker } from './ArtifactPicker';
 
 /** Open another artifact in the side panel. */
 export function useOpenArtifact() {
@@ -115,20 +116,15 @@ export function LinksTab({ project, artifactKey }: { project: ProjectView; artif
   const types = useQuery({ queryKey: ['linkTypes', P], queryFn: () => api.linkTypes(P) });
   const refresh = useTraceRefresh(P);
   const [choice, setChoice] = useState('');
-  const [other, setOther] = useState('');
-  const candidates = useQuery({
-    queryKey: ['artifacts', P, 'pick', other],
-    queryFn: () => api.artifacts(P, { q: other }),
-    enabled: other.trim().length >= 1,
-  });
+  const [other, setOther] = useState<ArtifactView | null>(null);
   const add = useMutation({
     mutationFn: () => {
       const [dir, type] = choice.split(':') as ['out' | 'in', string];
-      const o = other.trim().toUpperCase();
+      const o = other!.key;
       return api.createLink(P, { linkType: type, sourceKey: dir === 'out' ? artifactKey : o, targetKey: dir === 'out' ? o : artifactKey });
     },
     onSuccess: () => {
-      setOther('');
+      setOther(null);
       refresh();
     },
     onError: (e: Error) => toast(e.message),
@@ -138,6 +134,9 @@ export function LinksTab({ project, artifactKey }: { project: ProjectView; artif
   const out = links.data?.outgoing ?? [];
   const inc = links.data?.incoming ?? [];
   const suspect = [...out, ...inc].filter((l) => l.isSuspect).length;
+  // The item itself, and items already linked this way, are not offered again.
+  const [dir, chosenType] = choice.split(':');
+  const excluded = new Set([artifactKey, ...(dir === 'out' ? out.filter((l) => l.linkType === chosenType).map((l) => l.target.key) : inc.filter((l) => l.linkType === chosenType).map((l) => l.source.key))]);
 
   return (
     <div>
@@ -165,7 +164,7 @@ export function LinksTab({ project, artifactKey }: { project: ProjectView; artif
           className="add-link card"
           onSubmit={(e) => {
             e.preventDefault();
-            if (choice && other.trim()) add.mutate();
+            if (choice && other) add.mutate();
           }}
         >
           <strong className="small">Add a link</strong>
@@ -190,18 +189,16 @@ export function LinksTab({ project, artifactKey }: { project: ProjectView; artif
             </select>
           </div>
           <div className="row">
-            <input list={`pick-${artifactKey}`} value={other} onChange={(e) => setOther(e.target.value)} placeholder="Other item: ID or words from its title" className="grow" />
-            <datalist id={`pick-${artifactKey}`}>
-              {candidates.data?.items
-                .filter((a) => a.key !== artifactKey)
-                .slice(0, 20)
-                .map((a) => (
-                  <option key={a.key} value={a.key}>
-                    {a.title}
-                  </option>
-                ))}
-            </datalist>
-            <button className="primary" disabled={!choice || !other.trim() || add.isPending}>
+            <ArtifactPicker
+              project={project}
+              value={other}
+              onChange={setOther}
+              disabled={!choice}
+              autoOpenKey={choice}
+              exclude={excluded}
+              placeholder={choice ? 'Pick an item, or type to search ID or title' : 'Choose a link type first'}
+            />
+            <button className="primary" disabled={!choice || !other || add.isPending}>
               Link
             </button>
           </div>
