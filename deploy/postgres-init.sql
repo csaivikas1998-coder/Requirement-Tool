@@ -1,0 +1,1 @@
+CREATE DATABASE rm_test OWNER rm;

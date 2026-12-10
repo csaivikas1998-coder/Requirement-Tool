@@ -1,0 +1,20 @@
+{
+  "name": "rm-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open-source requirements management platform (DOORS / Polarion style)",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck",
+    "db:migrate": "pnpm --filter @rm/api run db:migrate",
+    "dev:api": "pnpm --filter @rm/api run dev",
+    "dev:web": "pnpm --filter @rm/web run dev",
+    "demo:api": "pnpm --filter @rm/api run dev:demo",
+    "demo:web": "pnpm --filter @rm/web run dev"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

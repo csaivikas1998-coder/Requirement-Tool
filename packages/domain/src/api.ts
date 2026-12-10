@@ -1,0 +1,90 @@
+import { z } from 'zod';
+import { RichTextDocSchema } from './content';
+import { ItemTypeDefinitionSchema, ItemTypeKeySchema } from './item-types';
+import { RoleSchema } from './rbac';
+
+/** API contracts (request bodies) shared by the API and the web app. */
+
+export const ProjectKeySchema = z.string().regex(/^[A-Z][A-Z0-9]{1,15}$/, 'project keys are 2-16 upper-case letters/digits');
+export const ArtifactKeySchema = z.string().regex(/^[A-Z][A-Z0-9]{0,7}-\d{4,}$/, 'artifact keys look like SYS-0042');
+
+export const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
+export const PrioritySchema = z.enum(PRIORITIES);
+export type Priority = z.infer<typeof PrioritySchema>;
+
+export const ReasonSchema = z.string().trim().min(1).max(2000);
+
+export const CreateProjectSchema = z
+  .object({
+    key: ProjectKeySchema,
+    name: z.string().trim().min(1).max(200),
+    description: z.string().max(5000).optional(),
+  })
+  .strict();
+export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
+
+export const UpdateProjectSchema = z
+  .object({ name: z.string().trim().min(1).max(200).optional(), description: z.string().max(5000).nullable().optional() })
+  .strict();
+
+export const SetMemberSchema = z.object({ role: RoleSchema, reason: ReasonSchema.optional() }).strict();
+
+export const UpdateItemTypeSchema = z.object({ definition: ItemTypeDefinitionSchema, reason: ReasonSchema.optional() }).strict();
+
+export const CreateArtifactSchema = z
+  .object({
+    itemType: ItemTypeKeySchema,
+    title: z.string().trim().min(1).max(500),
+    content: RichTextDocSchema.optional(),
+    status: z.string().optional(),
+    priority: PrioritySchema.nullable().optional(),
+    attributes: z.record(z.unknown()).optional(),
+  })
+  .strict();
+export type CreateArtifactInput = z.infer<typeof CreateArtifactSchema>;
+
+/** Partial update. Omitted fields keep their value; attributes are merged (null clears one). */
+export const UpdateArtifactSchema = z
+  .object({
+    title: z.string().trim().min(1).max(500).optional(),
+    content: RichTextDocSchema.optional(),
+    status: z.string().optional(),
+    priority: PrioritySchema.nullable().optional(),
+    attributes: z.record(z.unknown()).optional(),
+    reason: ReasonSchema.optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).some((k) => k !== 'reason'), 'nothing to update');
+export type UpdateArtifactInput = z.infer<typeof UpdateArtifactSchema>;
+
+export const DeleteSchema = z.object({ reason: ReasonSchema }).strict();
+
+export const CreateDocumentSchema = z
+  .object({ title: z.string().trim().min(1).max(300), description: z.string().max(5000).optional() })
+  .strict();
+export const UpdateDocumentSchema = z
+  .object({ title: z.string().trim().min(1).max(300).optional(), description: z.string().max(5000).nullable().optional() })
+  .strict();
+
+/** Where to put a node: under `parentNodeId` (null = top level), after `afterNodeId` (null = first). */
+export const PlacementSchema = z
+  .object({ parentNodeId: z.string().uuid().nullable(), afterNodeId: z.string().uuid().nullable() })
+  .strict();
+export type Placement = z.infer<typeof PlacementSchema>;
+
+/** Add a node: either a new artifact (`create`) or a reference to an existing one (`artifactKey`). */
+export const AddNodeSchema = z
+  .object({
+    placement: PlacementSchema,
+    create: CreateArtifactSchema.optional(),
+    artifactKey: ArtifactKeySchema.optional(),
+  })
+  .strict()
+  .refine((v) => (v.create ? 1 : 0) + (v.artifactKey ? 1 : 0) === 1, 'give exactly one of create or artifactKey');
+export type AddNodeInput = z.infer<typeof AddNodeSchema>;
+
+export const MoveNodeSchema = z.object({ placement: PlacementSchema }).strict();
+
+export const RemoveNodeSchema = z
+  .object({ reason: ReasonSchema, deleteArtifacts: z.boolean().default(false) })
+  .strict();
