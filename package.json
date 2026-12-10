@@ -9,6 +9,7 @@
     "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck",
     "db:migrate": "pnpm --filter @rm/api run db:migrate",
+    "build:domain": "pnpm --filter @rm/domain run build",
     "dev:api": "pnpm --filter @rm/api run dev",
     "dev:web": "pnpm --filter @rm/web run dev",
     "demo:api": "pnpm --filter @rm/api run dev:demo",

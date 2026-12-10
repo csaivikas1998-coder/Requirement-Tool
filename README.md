@@ -46,7 +46,6 @@ brew services start postgresql@16
 git clone https://github.com/csaivikas1998-coder/Requirement-Tool.git
 cd Requirement-Tool
 pnpm install
-pnpm --filter @rm/domain build
 ```
 
 The repository is private, so `git clone` asks you to sign in to GitHub. Running `gh auth login` first, or using GitHub Desktop, is the easiest way.
@@ -73,7 +72,6 @@ Requirements: Node 20+, pnpm 10, Docker (or your own PostgreSQL 16).
 
 ```bash
 pnpm install
-pnpm --filter @rm/domain build
 docker compose -f deploy/docker-compose.yml up -d     # PostgreSQL on 5432, Keycloak on 8080
 ```
 
@@ -112,7 +110,6 @@ The login page then asks only for a username. Never run `AUTH_MODE=dev` anywhere
 ## Tests
 
 ```bash
-pnpm --filter @rm/domain build
 TEST_DATABASE_URL=postgres://rm:rm@localhost:5432/rm_test pnpm test
 ```
 
