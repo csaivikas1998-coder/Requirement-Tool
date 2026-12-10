@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, Delete, Get, Headers, Param, ParseIntPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { CreateArtifactSchema, DeleteSchema, RenumberArtifactSchema, UpdateArtifactSchema, type ArtifactVersionView, type ArtifactView, type Page } from '@rm/domain';
+import { BatchUpdateArtifactsSchema, CreateArtifactSchema, DeleteSchema, RenumberArtifactSchema, UpdateArtifactSchema, type ArtifactVersionView, type ArtifactView, type Page } from '@rm/domain';
 import { AccessService } from '../access/access.service';
 import { User, type CurrentUser } from '../auth/auth.guard';
 import { parseBody } from '../common/errors';
@@ -52,6 +52,14 @@ export class ArtifactsController {
     res.setHeader('Location', a.uri);
     setEtag(res, a.versionNumber);
     return a;
+  }
+
+  /** Apply several edits at once (grid fill and paste). All or nothing; If-Match per item in the body. */
+  @Post('batch-update')
+  @HttpCode(200)
+  async batchUpdate(@Param('projectKey') projectKey: string, @Body() body: unknown, @User() user: CurrentUser): Promise<{ updated: string[]; unchanged: string[] }> {
+    const ctx = await this.access.require(projectKey, user, 'artifact.edit');
+    return this.artifacts.batchUpdate({ ...ctx, actorId: user.id }, parseBody(BatchUpdateArtifactsSchema, body));
   }
 
   @Get(':key')

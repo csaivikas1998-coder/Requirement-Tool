@@ -12,6 +12,7 @@ import type {
   ProjectView,
   Role,
   UpdateArtifactInput,
+  BatchUpdateArtifactsInput,
   CreateArtifactInput,
   UserView,
   ArtifactLinksView,
@@ -75,8 +76,9 @@ export const api = {
 
   itemTypes: (key: string) => call<ItemTypeView[]>('GET', `${p(key)}/item-types`),
 
-  artifacts: (key: string, q: { itemType?: string; q?: string; includeDeleted?: boolean } = {}) => {
+  artifacts: (key: string, q: { itemType?: string; q?: string; includeDeleted?: boolean; limit?: number } = {}) => {
     const s = new URLSearchParams();
+    if (q.limit) s.set('limit', String(q.limit));
     if (q.itemType) s.set('itemType', q.itemType);
     if (q.q) s.set('q', q.q);
     if (q.includeDeleted) s.set('includeDeleted', 'true');
@@ -86,6 +88,8 @@ export const api = {
   createArtifact: (key: string, input: CreateArtifactInput) => call<ArtifactView>('POST', `${p(key)}/artifacts`, input),
   updateArtifact: (key: string, artifactKey: string, version: number, input: UpdateArtifactInput) =>
     call<ArtifactView>('PATCH', `${p(key)}/artifacts/${artifactKey}`, input, version),
+  /** Several edits in one go (grid fill and paste): all succeed or nothing changes. */
+  batchUpdate: (key: string, input: BatchUpdateArtifactsInput) => call<{ updated: string[]; unchanged: string[] }>('POST', `${p(key)}/artifacts/batch-update`, input),
   renumberArtifact: (key: string, artifactKey: string, newKey: string, reason: string) =>
     call<ArtifactView>('POST', `${p(key)}/artifacts/${artifactKey}/renumber`, { newKey, reason }),
   retiredKeys: (key: string) => call<{ keys: string[] }>('GET', `${p(key)}/artifacts/retired`),

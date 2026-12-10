@@ -251,7 +251,27 @@ The grid is the quickest way to review or update many items at once.
 
 ![The Columns picker open, listing the available columns with checkboxes](tutorial-images/09-grid-columns.png)
 
+- **Freeze columns:** when the grid is wider than the screen, you can keep any columns on the left while you scroll right. Hover a column heading and click its 📌, or open **Columns** and tick the 📌 next to the column. Frozen columns move to the left edge, in their usual order, and a line marks where the frozen part ends. Click the 📌 again (or **Unfreeze all** in the toolbar) to undo it. Like your column choice, it is remembered for this document in your browser.
+
+![The Columns picker: each column has a Show tick box and a 📌 freeze tick box](tutorial-images/09c-grid-columns-freeze.png)
+
+![The grid scrolled to the right with ID and Title frozen on the left](tutorial-images/09d-grid-frozen.png)
+
 - **Edit in a cell:** double-click a cell, pick or type the new value, and it saves straight away as a new version of that item.
+- **Select cells:** click a cell to select it (a blue frame). Shift-click, or drag, to select more cells in the same column. The arrow keys move the selection, **Enter** opens the selected cell for editing, **Esc** clears it.
+- **Copy a value down (fill handle):** select a cell and drag the small blue square at its bottom-right corner down (or up) over the rows that should get the same value, as in Excel. Let go and every row you covered is updated. If you selected several cells first, their values repeat over the rows. **⌘D** (Ctrl+D on Windows) does the same for a selection: it copies the top value into the rest.
+
+![Dragging the fill handle from STK-0001 down to STK-0005 in the Source column](tutorial-images/09e-grid-fill-drag.png)
+
+![All five stakeholder requirements now have the same Source](tutorial-images/09f-grid-fill-done.png)
+
+- **Copy and paste:** **⌘C** copies the selected cells, **⌘V** pastes into the selected cell (Ctrl on Windows). One value pasted onto several selected cells goes into all of them. Several values (for example a column copied from Excel) go one per row from the selected cell down, skipping heading rows; values copied from several Excel columns fill neighbouring grid columns.
+
+![Test copied from SYS-0001 and pasted into SYS-0002 to SYS-0004](tutorial-images/09g-grid-paste.png)
+
+Fill and paste follow the same rules as editing one cell. Each changed item gets its own new version and audit entry, with the reason *Filled in the grid* or *Pasted in the grid*. Cells you may not change are skipped and named in the message at the bottom right: heading rows, locked items (unless you are an admin), items whose type has no such field, and values the field does not accept (for example `Maybe` in a list of options). The changes are saved together: if someone else changed one of the items in the meantime, nothing is saved and the grid reloads so you can try again.
+
+- **Heading rows** are solid gray. Only their title (and their text, in the side panel) can be changed; cells such as Status, Priority or attributes are empty and do not open when you double-click them.
 
 For the example, open **Columns**, untick *Type* and *Text*, and tick *Verification method* and *Safety relevant*. Then double-click cells to fill in:
 
@@ -368,7 +388,8 @@ Nobody can edit or delete audit entries or old versions, not even an admin. The 
 | Add a requirement in a section | Hover the heading → **+ Child** → choose System Requirement, write title and text |
 | Change a requirement | Double-click it (or hover → **Edit**), change it, add a reason, **Save** |
 | Reorder or nest | Hover → ↑ ↓ to move, → ← to indent or outdent |
-| Edit many at once | **Grid** → double-click cells |
+| Edit many at once | **Grid** → double-click cells, or drag a cell's blue square down to copy its value |
+| Keep columns visible while scrolling | **Grid** → click the 📌 in a column heading |
 | See old wording | Click the ID → **History** |
 | Find any item | Sidebar → **All artifacts** → search by ID or text |
 | Let someone in | They sign in once → you go to **Members** → add them with a role |

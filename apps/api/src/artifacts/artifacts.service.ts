@@ -15,6 +15,7 @@ import {
   type Priority,
   type RichTextDoc,
   type UpdateArtifactInput,
+  type BatchUpdateArtifactsInput,
 } from '@rm/domain';
 import { DATABASE, json, type Database, type Tx, liveFirst } from '../db/database';
 import type { ArtifactVersionRow } from '../db/schema';
@@ -391,86 +392,106 @@ export class ArtifactsService {
    * transaction with the audit entry. `expectedVersion` is the client's ETag.
    */
   async update(ctx: ActorCtx, key: string, expectedVersion: number, input: UpdateArtifactInput): Promise<ArtifactView> {
-    await this.db.transaction().execute(async (trx) => {
-      const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).orderBy(liveFirst).orderBy('deleted_at', 'desc').forUpdate().executeTakeFirst();
-      if (!a) throw notFound(`artifact ${key}`);
-      if (a.deleted_at) throw conflict(`artifact ${key} is deleted`);
-      if (a.version_number !== expectedVersion) {
-        throw preconditionFailed(`artifact ${key} is at version ${a.version_number}, you edited version ${expectedVersion}`, { currentVersion: a.version_number });
-      }
-      const type = await this.itemTypes.getById(a.item_type_id, trx);
-      const cur = await trx.selectFrom('artifact_versions').selectAll().where('id', '=', a.current_version_id).executeTakeFirstOrThrow();
-      const locked = type.definition.lockedStatuses;
-      const nextStatus = input.status ?? cur.status;
-      this.assertStatus(type, nextStatus);
-      if ((locked.includes(cur.status) || locked.includes(nextStatus)) && !roleAllows(ctx.role, 'artifact.edit_locked')) {
-        throw forbidden(`${key} is ${locked.includes(cur.status) ? `locked in status ${cur.status}` : `moving into locked status ${nextStatus}`}`);
-      }
-      const prevAttrs = cur.custom_attributes;
-      const merged: Record<string, unknown> = { ...prevAttrs };
-      for (const [k, v] of Object.entries(input.attributes ?? {})) {
-        if (v === null) delete merged[k];
-        else merged[k] = v;
-      }
-      const attrs = validateAttributes(type.definition, merged, prevAttrs);
-      if (!attrs.ok) throw unprocessable('invalid attributes', attrs.errors);
-      const prev: VersionFields = {
-        title: cur.title,
-        content: cur.content as RichTextDoc,
-        status: cur.status,
-        priority: cur.priority as Priority | null,
-        attributes: prevAttrs,
-      };
-      const next: VersionFields = {
-        title: input.title ?? cur.title,
-        content: input.content ?? prev.content,
-        status: nextStatus,
-        priority: input.priority === undefined ? prev.priority : input.priority,
-        attributes: attrs.value,
-      };
-      if (canonicalJson(prev) === canonicalJson(next)) return; // no-op: no new version
-      const n = a.version_number + 1;
-      const versionId = randomUUID();
-      const hash = this.hashOf(type, next);
-      await trx
-        .insertInto('artifact_versions')
-        .values({
-          id: versionId,
-          artifact_id: a.id,
-          version_number: n,
-          item_type_schema_version: type.schemaVersion,
-          title: next.title,
-          content: json(next.content),
-          content_text: richTextToPlain(next.content),
-          status: next.status,
-          priority: next.priority,
-          custom_attributes: json(next.attributes),
-          content_hash: hash,
-          change_reason: input.reason ?? null,
-          created_by: ctx.actorId,
-        })
-        .execute();
-      await trx
-        .updateTable('artifacts')
-        .set({ current_version_id: versionId, version_number: n, updated_at: new Date(), updated_by: ctx.actorId })
-        .where('id', '=', a.id)
-        .execute();
-      const changed = (Object.keys(next) as (keyof VersionFields)[]).filter((k) => canonicalJson(prev[k]) !== canonicalJson(next[k]));
-      const semanticChange = hash !== cur.content_hash.trim();
-      await this.audit.append(trx, {
-        projectId: ctx.projectId,
-        actorId: ctx.actorId,
-        action: 'artifact.updated',
-        entityType: 'artifact',
-        entityId: key,
-        before: auditSummary(a.version_number, prev, cur.content_hash.trim()),
-        after: { ...auditSummary(n, next, hash), changed, semanticChange },
-        reason: input.reason,
-      });
-      // Section 4.1: a semantic change makes the item's links suspect, in this same transaction.
-      if (semanticChange) await this.links.propagateSuspect(trx, ctx, { id: a.id, key, versionNumber: n, hash });
-    });
+    await this.db.transaction().execute((trx) => this.updateInTx(trx, ctx, key, expectedVersion, input));
     return this.get(ctx, key);
+  }
+
+  /**
+   * Many edits in one transaction (grid fill and paste): either every item gets
+   * its new version and audit entry, or nothing changes. Items the edit would not change are skipped.
+   */
+  async batchUpdate(ctx: ActorCtx, input: BatchUpdateArtifactsInput): Promise<{ updated: string[]; unchanged: string[] }> {
+    const updated: string[] = [];
+    const unchanged: string[] = [];
+    await this.db.transaction().execute(async (trx) => {
+      for (const item of input.items) {
+        const changed = await this.updateInTx(trx, ctx, item.key, item.version, { ...item.patch, reason: input.reason });
+        (changed ? updated : unchanged).push(item.key);
+      }
+    });
+    return { updated, unchanged };
+  }
+
+  /** One edit inside the caller's transaction. Returns false when nothing changes (no new version). */
+  private async updateInTx(trx: Tx, ctx: ActorCtx, key: string, expectedVersion: number, input: UpdateArtifactInput): Promise<boolean> {
+    const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).orderBy(liveFirst).orderBy('deleted_at', 'desc').forUpdate().executeTakeFirst();
+    if (!a) throw notFound(`artifact ${key}`);
+    if (a.deleted_at) throw conflict(`artifact ${key} is deleted`);
+    if (a.version_number !== expectedVersion) {
+      throw preconditionFailed(`artifact ${key} is at version ${a.version_number}, you edited version ${expectedVersion}`, { currentVersion: a.version_number });
+    }
+    const type = await this.itemTypes.getById(a.item_type_id, trx);
+    const cur = await trx.selectFrom('artifact_versions').selectAll().where('id', '=', a.current_version_id).executeTakeFirstOrThrow();
+    const locked = type.definition.lockedStatuses;
+    const nextStatus = input.status ?? cur.status;
+    this.assertStatus(type, nextStatus);
+    if ((locked.includes(cur.status) || locked.includes(nextStatus)) && !roleAllows(ctx.role, 'artifact.edit_locked')) {
+      throw forbidden(`${key} is ${locked.includes(cur.status) ? `locked in status ${cur.status}` : `moving into locked status ${nextStatus}`}`);
+    }
+    const prevAttrs = cur.custom_attributes;
+    const merged: Record<string, unknown> = { ...prevAttrs };
+    for (const [k, v] of Object.entries(input.attributes ?? {})) {
+      if (v === null) delete merged[k];
+      else merged[k] = v;
+    }
+    const attrs = validateAttributes(type.definition, merged, prevAttrs);
+    if (!attrs.ok) throw unprocessable('invalid attributes', attrs.errors);
+    const prev: VersionFields = {
+      title: cur.title,
+      content: cur.content as RichTextDoc,
+      status: cur.status,
+      priority: cur.priority as Priority | null,
+      attributes: prevAttrs,
+    };
+    const next: VersionFields = {
+      title: input.title ?? cur.title,
+      content: input.content ?? prev.content,
+      status: nextStatus,
+      priority: input.priority === undefined ? prev.priority : input.priority,
+      attributes: attrs.value,
+    };
+    if (canonicalJson(prev) === canonicalJson(next)) return false; // no-op: no new version
+    const n = a.version_number + 1;
+    const versionId = randomUUID();
+    const hash = this.hashOf(type, next);
+    await trx
+      .insertInto('artifact_versions')
+      .values({
+        id: versionId,
+        artifact_id: a.id,
+        version_number: n,
+        item_type_schema_version: type.schemaVersion,
+        title: next.title,
+        content: json(next.content),
+        content_text: richTextToPlain(next.content),
+        status: next.status,
+        priority: next.priority,
+        custom_attributes: json(next.attributes),
+        content_hash: hash,
+        change_reason: input.reason ?? null,
+        created_by: ctx.actorId,
+      })
+      .execute();
+    await trx
+      .updateTable('artifacts')
+      .set({ current_version_id: versionId, version_number: n, updated_at: new Date(), updated_by: ctx.actorId })
+      .where('id', '=', a.id)
+      .execute();
+    const changed = (Object.keys(next) as (keyof VersionFields)[]).filter((k) => canonicalJson(prev[k]) !== canonicalJson(next[k]));
+    const semanticChange = hash !== cur.content_hash.trim();
+    await this.audit.append(trx, {
+      projectId: ctx.projectId,
+      actorId: ctx.actorId,
+      action: 'artifact.updated',
+      entityType: 'artifact',
+      entityId: key,
+      before: auditSummary(a.version_number, prev, cur.content_hash.trim()),
+      after: { ...auditSummary(n, next, hash), changed, semanticChange },
+      reason: input.reason,
+    });
+    // Section 4.1: a semantic change makes the item's links suspect, in this same transaction.
+    if (semanticChange) await this.links.propagateSuspect(trx, ctx, { id: a.id, key, versionNumber: n, hash });
+    return true;
   }
 
   /**
