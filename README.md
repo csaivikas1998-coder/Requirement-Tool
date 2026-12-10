@@ -4,6 +4,8 @@ An open-source requirements management platform in the spirit of DOORS Next and 
 
 The full product brief is in [`agent_instructions.md`](agent_instructions.md). This repository currently implements **Phase 1** (core repository and dual authoring). The design and its invariants are in [`docs/phase1-design.md`](docs/phase1-design.md).
 
+New to the tool? Start with the step-by-step [tutorial](docs/tutorial.md).
+
 ## What works today
 
 - Projects with members and four roles (admin, author, reviewer, viewer).
