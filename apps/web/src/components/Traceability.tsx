@@ -196,7 +196,7 @@ export function LinksTab({ project, artifactKey }: { project: ProjectView; artif
               disabled={!choice}
               autoOpenKey={choice}
               exclude={excluded}
-              placeholder={choice ? 'Pick an item, or type to search ID or title' : 'Choose a link type first'}
+              placeholder={choice ? 'Choose an ID…' : 'Choose a link type first'}
             />
             <button className="primary" disabled={!choice || !other || add.isPending}>
               Link

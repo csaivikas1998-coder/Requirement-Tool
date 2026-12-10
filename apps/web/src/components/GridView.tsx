@@ -38,6 +38,17 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
     return saved.includes('__p2') ? saved : [...saved, 'links', 'suspect', '__p2'];
   });
   const [pinned, setPinned] = useState<string[]>(() => loadList(pinKey) ?? []);
+  const widthKey = `rm.grid.widths.${docId}`;
+  const [widths, setWidths] = useState<Record<string, number>>(() => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(widthKey) ?? 'null');
+      return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+  /** Column being resized: where the drag started and the width then. */
+  const resizing = useRef<{ id: string; x: number; w: number } | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<{ nodeId: string; col: string } | null>(null);
   const [showPicker, setShowPicker] = useState(false);
@@ -156,6 +167,41 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
   const savePinned = (next: string[]) => {
     setPinned(next);
     localStorage.setItem(pinKey, JSON.stringify(next));
+  };
+  // Drag a heading's right edge to resize the column; double-click it to reset.
+  const startResize = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const th = headRefs.current.get(id);
+    resizing.current = { id, x: e.clientX, w: th ? th.getBoundingClientRect().width : 120 };
+    document.body.classList.add('col-resizing');
+    const move = (ev: MouseEvent) => {
+      const r = resizing.current;
+      if (r) setWidths((cur) => ({ ...cur, [r.id]: Math.max(40, Math.round(r.w + ev.clientX - r.x)) }));
+    };
+    const up = () => {
+      resizing.current = null;
+      document.body.classList.remove('col-resizing');
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      setWidths((cur) => {
+        localStorage.setItem(widthKey, JSON.stringify(cur));
+        return cur;
+      });
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const resetWidth = (id: string) =>
+    setWidths((cur) => {
+      const next = { ...cur };
+      delete next[id];
+      localStorage.setItem(widthKey, JSON.stringify(next));
+      return next;
+    });
+  const widthStyle = (c: Column): React.CSSProperties => {
+    const w = widths[c.id];
+    return w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: c.width };
   };
   const togglePin = (id: string) => savePinned(pinned.includes(id) ? pinned.filter((p) => p !== id) : [...pinned, id]);
 
@@ -373,22 +419,15 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
           </>
         )}
         <span className="muted small grid-help">
-          Click a cell to select it, double-click to edit. Drag the small square to copy a value up or down. ⌘C / ⌘V (Ctrl on Windows) copy and paste. Each change saves as a new version.
+          Click a cell to select it, double-click to edit. Drag a heading's right edge to resize, 📌 to freeze. Drag the small square to copy a value up or down. ⌘C / ⌘V (Ctrl on Windows) copy and paste. Each change saves as a new version.
         </span>
       </div>
       {showPicker && (
         <div className="column-picker card">
-          <p className="picker-note muted small">Tick to show a column. Tick 📌 to freeze it, so it stays on the left while you scroll right.</p>
           {columns.map((c) => (
-            <div key={c.id} className="picker-row">
-              <label>
-                <input type="checkbox" checked={visible.includes(c.id)} onChange={() => toggleColumn(c.id)} /> {c.label}
-              </label>
-              <label className="freeze" title="Freeze: keep this column visible while scrolling right">
-                <input type="checkbox" aria-label={`Freeze ${c.label}`} checked={pinned.includes(c.id)} onChange={() => togglePin(c.id)} />
-                📌
-              </label>
-            </div>
+            <label key={c.id}>
+              <input type="checkbox" checked={visible.includes(c.id)} onChange={() => toggleColumn(c.id)} /> {c.label}
+            </label>
           ))}
         </div>
       )}
@@ -425,7 +464,7 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                       resizeObs.current?.observe(el);
                     } else headRefs.current.delete(c.id);
                   }}
-                  style={{ minWidth: c.width, ...pinStyle(c) }}
+                  style={{ ...widthStyle(c), ...pinStyle(c) }}
                   className={pinClass(c)}
                 >
                   <span className="th-label">{c.label}</span>
@@ -437,6 +476,12 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                   >
                     📌
                   </button>
+                  <span
+                    className="col-resize"
+                    title="Drag to change the column width (double-click to reset)"
+                    onMouseDown={(e) => startResize(e, c.id)}
+                    onDoubleClick={() => resetWidth(c.id)}
+                  />
                 </th>
               ))}
             </tr>
@@ -474,7 +519,7 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                           inFill(i, c.id) ? 'fill-preview' : '',
                           pinClass(c),
                         ].join(' ')}
-                        style={{ ...(c.id === 'title' ? { paddingLeft: 8 + r.depth * 18 } : {}), ...pinStyle(c) }}
+                        style={{ ...(widths[c.id] ? { maxWidth: widths[c.id] } : {}), ...(c.id === 'title' ? { paddingLeft: 8 + r.depth * 18 } : {}), ...pinStyle(c) }}
                         onMouseDown={(e) => {
                           if (e.button !== 0 || isEditing) return;
                           const t = e.target as HTMLElement;

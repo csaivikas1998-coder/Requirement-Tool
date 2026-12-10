@@ -171,3 +171,42 @@ describe('after publication (first baseline)', () => {
     expect((await admin.get(`${base(p)}/artifacts/retired`).expect(200)).body.keys).toEqual([]);
   });
 });
+
+describe('an ID reused after delete + Change ID belongs to the live item', () => {
+  it('links, edits, impact and lookups use the live item, not the deleted one', async () => {
+    const p = await project();
+    const sw = (await admin.post(`${base(p)}/artifacts`, { itemType: 'SoftwareReq', title: 'Controller' }).expect(201)).body.key;
+    const old = (await admin.post(`${base(p)}/artifacts`, { itemType: 'TestCase', title: 'Wrong test' }).expect(201)).body.key;
+    expect(old).toBe('TC-0001');
+    await admin.post(`${base(p)}/artifacts`, { itemType: 'TestCase', title: 'Other' }).expect(201); // TC-0002
+    await del(p, 'TC-0001');
+    const fresh = (await admin.post(`${base(p)}/artifacts`, { itemType: 'TestCase', title: 'Right test' }).expect(201)).body.key;
+    expect(fresh).toBe('TC-0003');
+    await renumber(admin, p, fresh, 'TC-0001').expect(200);
+
+    // Link from it, and to it.
+    const l1 = await admin.post(`${base(p)}/links`, { linkType: 'verifies', sourceKey: 'TC-0001', targetKey: sw }).expect(201);
+    expect(l1.body.source.title).toBe('Right test');
+    await admin.post(`${base(p)}/links`, { linkType: 'verifies', sourceKey: 'TC-0002', targetKey: sw }).expect(201);
+    const links = await admin.get(`${base(p)}/artifacts/TC-0001/links`).expect(200);
+    expect(links.body.outgoing).toHaveLength(1);
+
+    const a = await admin.get(`${base(p)}/artifacts/TC-0001`).expect(200);
+    expect(a.body.title).toBe('Right test');
+    await admin.patch(`${base(p)}/artifacts/TC-0001`, { priority: 'high' }, a.body.versionNumber).expect(200);
+    await admin.post(`${base(p)}/artifacts/batch-update`, { items: [{ key: 'TC-0001', version: a.body.versionNumber + 1, patch: { priority: 'low' } }] }).expect(200);
+    const versions = await admin.get(`${base(p)}/artifacts/TC-0001/versions`).expect(200);
+    expect(versions.body[versions.body.length - 1].title).toBe('Right test');
+
+    const impact = await admin.get(`${base(p)}/artifacts/${sw}/impact?direction=downstream`).expect(200);
+    expect(impact.body.nodes.map((n: { artifact: { title: string } }) => n.artifact.title)).toContain('Right test');
+    const up = await admin.get(`${base(p)}/artifacts/TC-0001/impact?direction=upstream`).expect(200);
+    expect(up.body.nodes).toHaveLength(1);
+
+    const search = await admin.get(`${base(p)}/artifacts?q=TC-0001`).expect(200);
+    expect(search.body.items.map((x: { title: string }) => x.title)).toEqual(['Right test']);
+
+    const d = (await admin.post(`${base(p)}/documents`, { title: 'Tests' }).expect(201)).body;
+    await admin.post(`${base(p)}/documents/${d.id}/nodes`, { placement: { parentNodeId: null, afterNodeId: null }, artifactKey: 'TC-0001' }, d.versionNumber).expect(201);
+  });
+});

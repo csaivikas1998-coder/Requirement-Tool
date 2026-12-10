@@ -195,8 +195,11 @@ export class LinksService {
       if (!lt) throw notFound(`link type ${input.linkType}`);
       if (lt.retired) throw unprocessable(`link type ${input.linkType} is retired`);
       const ends = await this.lockArtifacts(trx, ctx.projectId, { keys: [input.sourceKey, input.targetKey] });
-      const source = ends.find((e) => e.key === input.sourceKey);
-      const target = ends.find((e) => e.key === input.targetKey);
+      // Before publication a deleted item's ID can be given to another item, so a key
+      // may match a deleted row and a live one: the live item owns the ID.
+      const byKey = (k: string) => ends.find((e) => e.key === k && !e.deleted_at) ?? ends.find((e) => e.key === k);
+      const source = byKey(input.sourceKey);
+      const target = byKey(input.targetKey);
       if (!source) throw notFound(`artifact ${input.sourceKey}`);
       if (!target) throw notFound(`artifact ${input.targetKey}`);
       if (source.deleted_at || target.deleted_at) throw conflict(`${source.deleted_at ? source.key : target.key} is deleted`);

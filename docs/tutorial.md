@@ -250,9 +250,11 @@ The grid is the quickest way to review or update many items at once.
 
 ![The Columns picker open, listing the available columns with checkboxes](tutorial-images/09-grid-columns.png)
 
-- **Freeze columns:** when the grid is wider than the screen, you can keep any columns on the left while you scroll right. Hover a column heading and click its 📌, or open **Columns** and tick the 📌 next to the column. Frozen columns move to the left edge, in their usual order, and a line marks where the frozen part ends. Click the 📌 again (or **Unfreeze all** in the toolbar) to undo it. Like your column choice, it is remembered for this document in your browser.
+- **Freeze columns:** when the grid is wider than the screen, you can keep any columns on the left while you scroll right. Hover a column heading and click its 📌. Frozen columns move to the left edge, in their usual order, and a line marks where the frozen part ends. Click the 📌 again (or **Unfreeze all** in the toolbar) to undo it. Like your column choice, it is remembered for this document in your browser.
 
-![The Columns picker: each column has a Show tick box and a 📌 freeze tick box](tutorial-images/09c-grid-columns-freeze.png)
+- **Column widths:** drag the right edge of a column heading to make the column wider or narrower (the edge turns blue under the mouse). Double-click the edge to go back to the normal width. Widths are remembered for this document in your browser.
+
+![Dragging the right edge of the Title heading to make the column narrower](tutorial-images/09c-grid-resize.png)
 
 ![The grid scrolled to the right with ID and Title frozen on the left](tutorial-images/09d-grid-frozen.png)
 
@@ -389,6 +391,7 @@ Nobody can edit or delete audit entries or old versions, not even an admin. The 
 | Reorder or nest | Hover → ↑ ↓ to move, → ← to indent or outdent |
 | Edit many at once | **Grid** → double-click cells, or drag a cell's blue square down to copy its value |
 | Keep columns visible while scrolling | **Grid** → click the 📌 in a column heading |
+| Change a column's width | **Grid** → drag the right edge of the column heading |
 | See old wording | Click the ID → **History** |
 | Find any item | Sidebar → **All artifacts** → search by ID or text |
 | Let someone in | They sign in once → you go to **Members** → add them with a role |
