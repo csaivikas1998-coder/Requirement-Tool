@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { ProjectView } from '@rm/domain';
 import { api } from '../api';
@@ -22,7 +22,9 @@ export function ProjectLayout() {
   if (!project.data) return <p className="muted">Loading…</p>;
   return (
     <div className="project">
-      <Sidebar project={project.data} />
+      <ResizableSidebar>
+        <Sidebar project={project.data} />
+      </ResizableSidebar>
       <section className="project-main">
         <Routes>
           <Route index element={<ArtifactsPage project={project.data} />} />
@@ -37,6 +39,78 @@ export function ProjectLayout() {
         </Routes>
       </section>
       {selected && <ArtifactPanel project={project.data} artifactKey={selected} />}
+    </div>
+  );
+}
+
+const SIDEBAR_KEY = 'rm.sidebar.width';
+const SIDEBAR_DEFAULT = 240;
+const SIDEBAR_MIN = 180;
+const SIDEBAR_MAX = 560;
+const clampWidth = (w: number) => Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
+
+/** Wraps the project sidebar with a drag handle on its right edge. The width is kept in localStorage. */
+function ResizableSidebar({ children }: { children: React.ReactNode }) {
+  const [width, setWidth] = useState(() => {
+    const v = Number(localStorage.getItem(SIDEBAR_KEY));
+    return v ? clampWidth(v) : SIDEBAR_DEFAULT;
+  });
+  const [dragging, setDragging] = useState(false);
+  const start = useRef<{ x: number; w: number } | null>(null);
+
+  const save = useCallback((w: number) => {
+    setWidth(w);
+    if (w === SIDEBAR_DEFAULT) localStorage.removeItem(SIDEBAR_KEY);
+    else localStorage.setItem(SIDEBAR_KEY, String(w));
+  }, []);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const move = (e: PointerEvent) => {
+      if (start.current) setWidth(clampWidth(start.current.w + e.clientX - start.current.x));
+    };
+    const up = (e: PointerEvent) => {
+      if (start.current) save(clampWidth(start.current.w + e.clientX - start.current.x));
+      start.current = null;
+      setDragging(false);
+    };
+    document.body.classList.add('resizing-sidebar');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => {
+      document.body.classList.remove('resizing-sidebar');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+  }, [dragging, save]);
+
+  return (
+    <div className="sidebar-wrap" style={{ width }}>
+      {children}
+      <div
+        className={`sidebar-resizer${dragging ? ' active' : ''}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        aria-valuemin={SIDEBAR_MIN}
+        aria-valuemax={SIDEBAR_MAX}
+        aria-valuenow={width}
+        tabIndex={0}
+        title="Drag to resize. Double-click to reset."
+        onPointerDown={(e) => {
+          e.preventDefault();
+          start.current = { x: e.clientX, w: width };
+          setDragging(true);
+        }}
+        onDoubleClick={() => save(SIDEBAR_DEFAULT)}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 40 : 10;
+          if (e.key === 'ArrowLeft') save(clampWidth(width - step));
+          else if (e.key === 'ArrowRight') save(clampWidth(width + step));
+          else return;
+          e.preventDefault();
+        }}
+      />
     </div>
   );
 }
