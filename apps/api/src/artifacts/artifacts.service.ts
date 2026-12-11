@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import {
   formatArtifactKey as formatKey,
   canonicalJson,
+  checkTransition,
   EMPTY_DOC,
   richTextToPlain,
   roleAllows,
@@ -22,6 +23,7 @@ import type { ArtifactVersionRow } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ItemTypesService, type LoadedItemType } from '../item-types/item-types.service';
 import { LinksService } from '../links/links.service';
+import { SignaturesService } from '../signatures/signatures.service';
 import { conflict, forbidden, notFound, preconditionFailed, unprocessable } from '../common/errors';
 import { artifactContentHash } from '../common/hash';
 import type { ProjectContext } from '../access/access.service';
@@ -62,6 +64,7 @@ export class ArtifactsService {
     private readonly audit: AuditService,
     private readonly itemTypes: ItemTypesService,
     private readonly links: LinksService,
+    private readonly signatures: SignaturesService,
   ) {}
 
   // ------------------------------------------------------------------ reads
@@ -428,6 +431,11 @@ export class ArtifactsService {
     if ((locked.includes(cur.status) || locked.includes(nextStatus)) && !roleAllows(ctx.role, 'artifact.edit_locked')) {
       throw forbidden(`${key} is ${locked.includes(cur.status) ? `locked in status ${cur.status}` : `moving into locked status ${nextStatus}`}`);
     }
+    const transitioning = nextStatus !== cur.status;
+    if (transitioning) {
+      const problem = checkTransition(type.definition, cur.status, nextStatus);
+      if (problem) throw unprocessable(`${key}: ${problem}`);
+    }
     const prevAttrs = cur.custom_attributes;
     const merged: Record<string, unknown> = { ...prevAttrs };
     for (const [k, v] of Object.entries(input.attributes ?? {})) {
@@ -451,6 +459,23 @@ export class ArtifactsService {
       attributes: attrs.value,
     };
     if (canonicalJson(prev) === canonicalJson(next)) return false; // no-op: no new version
+    // Section 4.3: guard conditions and the Electronic Signature an entry rule asks for.
+    const entryRule = transitioning ? type.definition.entryRules[nextStatus] : undefined;
+    if (entryRule?.requireMandatoryAttributes && (!next.title.trim() || !richTextToPlain(next.content).trim())) {
+      throw unprocessable(`${key}: cannot move to "${nextStatus}" with an empty title or body`);
+    }
+    if (entryRule?.requireNoSuspectLinks) {
+      const counts = (await this.links.countsFor([a.id], trx)).get(a.id);
+      if (counts && counts.suspect > 0) {
+        throw conflict(`${key}: cannot move to "${nextStatus}" while ${counts.suspect} linked item(s) are suspect; clear them first`);
+      }
+    }
+    if (entryRule?.requireSignature) {
+      if (!roleAllows(ctx.role, 'signature.create')) throw forbidden(`role ${ctx.role} cannot sign (signature.create)`);
+      if (!input.signature || input.signature.meaning !== entryRule.requireSignature) {
+        throw unprocessable(`${key}: moving to "${nextStatus}" requires a "${entryRule.requireSignature}" signature`);
+      }
+    }
     const n = a.version_number + 1;
     const versionId = randomUUID();
     const hash = this.hashOf(type, next);
@@ -491,6 +516,19 @@ export class ArtifactsService {
     });
     // Section 4.1: a semantic change makes the item's links suspect, in this same transaction.
     if (semanticChange) await this.links.propagateSuspect(trx, ctx, { id: a.id, key, versionNumber: n, hash });
+    if (entryRule?.requireSignature && input.signature) {
+      // Bound to this exact new version (Section 4.3): entityId is the version just created.
+      await this.signatures.sign(trx, {
+        projectId: ctx.projectId,
+        userId: ctx.actorId,
+        meaning: input.signature.meaning,
+        entityType: 'artifact_version',
+        entityId: versionId,
+        entityHash: hash,
+        reauthToken: input.signature.reauthToken,
+        comment: input.signature.comment,
+      });
+    }
     return true;
   }
 

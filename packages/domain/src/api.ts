@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { RichTextDocSchema } from './content';
 import { ItemTypeDefinitionSchema, ItemTypeKeySchema } from './item-types';
 import { RoleSchema } from './rbac';
+import { SignatureRequestSchema } from './signatures';
 
 /** API contracts (request bodies) shared by the API and the web app. */
 
@@ -59,7 +60,11 @@ export const CreateArtifactSchema = z
   .strict();
 export type CreateArtifactInput = z.infer<typeof CreateArtifactSchema>;
 
-/** Partial update. Omitted fields keep their value; attributes are merged (null clears one). */
+/**
+ * Partial update. Omitted fields keep their value; attributes are merged (null clears one).
+ * `signature` is required when the destination status's workflow entry rule asks for one
+ * (Section 4.3): it carries the reauth token from `POST /auth/reauth` and the meaning attested.
+ */
 export const UpdateArtifactSchema = z
   .object({
     title: z.string().trim().min(1).max(500).optional(),
@@ -68,9 +73,10 @@ export const UpdateArtifactSchema = z
     priority: PrioritySchema.nullable().optional(),
     attributes: z.record(z.unknown()).optional(),
     reason: ReasonSchema.optional(),
+    signature: SignatureRequestSchema.optional(),
   })
   .strict()
-  .refine((v) => Object.keys(v).some((k) => k !== 'reason'), 'nothing to update');
+  .refine((v) => Object.keys(v).some((k) => k !== 'reason' && k !== 'signature'), 'nothing to update');
 export type UpdateArtifactInput = z.infer<typeof UpdateArtifactSchema>;
 
 /**

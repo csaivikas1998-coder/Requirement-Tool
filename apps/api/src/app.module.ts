@@ -24,6 +24,19 @@ import { TraceabilityService } from './links/traceability.service';
 import { LinksController } from './links/links.controller';
 import { BaselinesService } from './baselines/baselines.service';
 import { BaselinesController } from './baselines/baselines.controller';
+import { ReauthService } from './auth/reauth.service';
+import { SignaturesService } from './signatures/signatures.service';
+import { SignaturesController } from './signatures/signatures.controller';
+import { CommentsService } from './comments/comments.service';
+import { CommentsController } from './comments/comments.controller';
+import { BaselineSetsService } from './baseline-sets/baseline-sets.service';
+import { BaselineSetsController } from './baseline-sets/baseline-sets.controller';
+import { ReviewsService } from './reviews/reviews.service';
+import { ReviewsController } from './reviews/reviews.controller';
+import { EvidenceService } from './evidence/evidence.service';
+import { EvidenceController } from './evidence/evidence.controller';
+import { SavedViewsService } from './saved-views/saved-views.service';
+import { SavedViewsController } from './saved-views/saved-views.controller';
 
 @Controller('api')
 class HealthController {
@@ -57,7 +70,23 @@ export class AppModule {
       opts.verifier ?? (opts.config.AUTH_MODE === 'dev' ? new DevTokenVerifier(opts.config.DEV_JWT_SECRET) : OidcTokenVerifier.fromConfig(opts.config));
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, ProjectsController, ItemTypesController, ArtifactsController, DocumentsController, AuditController, LinksController, BaselinesController],
+      controllers: [
+        HealthController,
+        AuthController,
+        ProjectsController,
+        ItemTypesController,
+        ArtifactsController,
+        DocumentsController,
+        AuditController,
+        LinksController,
+        BaselinesController,
+        SignaturesController,
+        CommentsController,
+        BaselineSetsController,
+        ReviewsController,
+        EvidenceController,
+        SavedViewsController,
+      ],
       providers: [
         { provide: APP_CONFIG, useValue: opts.config },
         { provide: DATABASE, useFactory: () => createDatabase(opts.config.DATABASE_URL) },
@@ -69,12 +98,19 @@ export class AppModule {
         AccessService,
         ItemTypesService,
         ProjectsService,
+        ReauthService,
+        SignaturesService,
         ArtifactsService,
         DocumentsService,
         LinkTypesService,
         LinksService,
         TraceabilityService,
         BaselinesService,
+        CommentsService,
+        BaselineSetsService,
+        ReviewsService,
+        EvidenceService,
+        SavedViewsService,
       ],
     };
   }

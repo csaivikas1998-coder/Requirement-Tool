@@ -4,6 +4,7 @@ import {
   canonicalJson,
   compareRank,
   diffSnapshots,
+  roleAllows,
   type ArtifactVersionView,
   type BaselineRowView,
   type BaselineTreeView,
@@ -14,13 +15,15 @@ import {
   type DocumentDiffView,
   type Priority,
   type RichTextDoc,
+  type SignatureRequestInput,
   type Snapshot,
   type SnapshotLink,
   type SnapshotRow,
 } from '@rm/domain';
 import { DATABASE, type Database, type Tx } from '../db/database';
 import { AuditService } from '../audit/audit.service';
-import { conflict, notFound } from '../common/errors';
+import { SignaturesService } from '../signatures/signatures.service';
+import { conflict, forbidden, notFound } from '../common/errors';
 import { sha256 } from '../common/hash';
 import type { ProjectContext } from '../access/access.service';
 
@@ -110,7 +113,28 @@ export class BaselinesService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly audit: AuditService,
+    private readonly signatures: SignaturesService,
   ) {}
+
+  /** Approve/Review/Verify a baseline as a whole (Section 4.3), bound to its snapshot hash. */
+  async sign(ctx: { projectId: string; role: import('@rm/domain').Role; actorId: string }, id: string, input: SignatureRequestInput): Promise<void> {
+    if (!roleAllows(ctx.role, 'signature.create')) throw forbidden(`role ${ctx.role} cannot sign (signature.create)`);
+    if (!UUID_RE.test(id)) throw notFound(`baseline ${id}`);
+    await this.db.transaction().execute(async (trx) => {
+      const b = await trx.selectFrom('baselines').select(['id', 'snapshot_hash']).where('id', '=', id).where('project_id', '=', ctx.projectId).executeTakeFirst();
+      if (!b) throw notFound(`baseline ${id}`);
+      await this.signatures.sign(trx, {
+        projectId: ctx.projectId,
+        userId: ctx.actorId,
+        meaning: input.meaning,
+        entityType: 'baseline',
+        entityId: b.id,
+        entityHash: b.snapshot_hash.trim(),
+        reauthToken: input.reauthToken,
+        comment: input.comment,
+      });
+    });
+  }
 
   private view(r: {
     id: string;

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EMPTY_DOC, richTextToPlain, type ProjectView, type RichTextDoc } from '@rm/domain';
+import { EMPTY_DOC, richTextToPlain, type ArtifactView, type ProjectView, type RichTextDoc } from '@rm/domain';
 import { RichTextEditor } from '../components/RichText';
 import { api } from '../api';
 
 export function ArtifactsPage({ project }: { project: ProjectView }) {
   const P = project.key;
   const [, setParams] = useSearchParams();
+  const [viewResults, setViewResults] = useState<ArtifactView[] | null>(null);
   const [q, setQ] = useState('');
   const [itemType, setItemType] = useState('');
   const [includeDeleted, setIncludeDeleted] = useState(false);
@@ -53,6 +54,15 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
           <input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} /> Include deleted
         </label>
       </div>
+      <SavedViewsBar project={project} onResults={setViewResults} onClear={() => setViewResults(null)} />
+      {viewResults && (
+        <p className="muted small">
+          Showing {viewResults.length} result(s) from the selected saved view.{' '}
+          <button className="link" onClick={() => setViewResults(null)}>
+            Clear
+          </button>
+        </p>
+      )}
       <table className="grid">
         <thead>
           <tr>
@@ -64,7 +74,7 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
           </tr>
         </thead>
         <tbody>
-          {list.data?.items.map((a) => (
+          {(viewResults ?? list.data?.items ?? []).map((a) => (
             <tr key={a.id} className={a.deletedAt ? 'deleted' : ''}>
               <td>
                 <button className="key link" onClick={() => setParams({ artifact: a.key })}>
@@ -103,6 +113,121 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
           </button>
           </div>
           <RichTextEditor key={editorKey} value={newContent} onChange={setNewContent} />
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Lets a user pick a saved view (project-wide only here) and apply its query client-side, and create new ones. */
+function SavedViewsBar({
+  project,
+  onResults,
+  onClear,
+}: {
+  project: ProjectView;
+  onResults: (items: ArtifactView[]) => void;
+  onClear: () => void;
+}) {
+  const P = project.key;
+  const qc = useQueryClient();
+  const views = useQuery({ queryKey: ['savedViews', P, 'project'], queryFn: () => api.savedViews(P, null) });
+  const [selected, setSelected] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
+  const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
+  const [visibility, setVisibility] = useState<'private' | 'project'>('private');
+  const [queryError, setQueryError] = useState<string | null>(null);
+
+  const apply = useMutation({
+    mutationFn: (id: string) => api.viewResults(P, id),
+    onSuccess: onResults,
+  });
+  const create = useMutation({
+    mutationFn: async () => {
+      const v = await api.validateQuery(P, query);
+      if (!v.ok) throw new Error(v.error ?? 'invalid query');
+      return api.createSavedView(P, { name, query, visibility });
+    },
+    onSuccess: () => {
+      setShowCreate(false);
+      setName('');
+      setQuery('');
+      setQueryError(null);
+      void qc.invalidateQueries({ queryKey: ['savedViews', P] });
+    },
+    onError: (e) => setQueryError((e as Error).message),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteSavedView(P, id),
+    onSuccess: () => {
+      setSelected('');
+      onClear();
+      void qc.invalidateQueries({ queryKey: ['savedViews', P] });
+    },
+  });
+
+  return (
+    <div className="row">
+      <label className="small">
+        Saved view:{' '}
+        <select
+          value={selected}
+          onChange={(e) => {
+            const id = e.target.value;
+            setSelected(id);
+            if (id) apply.mutate(id);
+            else onClear();
+          }}
+        >
+          <option value="">(none)</option>
+          {views.data?.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+              {v.visibility === 'project' ? ' (shared)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selected && (
+        <button className="link" onClick={() => remove.mutate(selected)}>
+          Delete view
+        </button>
+      )}
+      <button className="link" onClick={() => setShowCreate((s) => !s)}>
+        {showCreate ? 'Cancel' : '+ New saved view'}
+      </button>
+      {showCreate && (
+        <form
+          className="card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim() && query.trim()) create.mutate();
+          }}
+        >
+          <div className="row">
+            <input placeholder="View name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input
+              className="grow"
+              placeholder='Query, e.g. status = "Draft" AND attr.priority = "High"'
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {project.myPermissions.includes('view.manage_project') && (
+              <select value={visibility} onChange={(e) => setVisibility(e.target.value as 'private' | 'project')}>
+                <option value="private">Just me</option>
+                <option value="project">Whole project</option>
+              </select>
+            )}
+            <button className="primary" disabled={!name.trim() || !query.trim() || create.isPending}>
+              Save view
+            </button>
+          </div>
+          <p className="muted small">
+            Fields: key, itemType, title, text, status, priority, locked, suspect, deleted, attr.&lt;key&gt;. Operators: =, !=,
+            &lt;, &lt;=, &gt;, &gt;=, ~ (contains), IN (...), AND, OR, NOT, parentheses.
+          </p>
+          {queryError && <p className="error small">{queryError}</p>}
         </form>
       )}
     </div>

@@ -27,6 +27,26 @@ import type {
   LinkTypeView,
   LinkView,
   MatrixView,
+  CommentEntityType,
+  CommentView,
+  CreateCommentInput,
+  SignableEntityType,
+  SignatureView,
+  SignatureRequestInput,
+  CreateReviewPackageInput,
+  ReviewPackageView,
+  RespondReviewInput,
+  CreateBaselineSetInput,
+  UpdateBaselineSetInput,
+  BaselineSetView,
+  EvidenceEntityType,
+  EvidenceLinkView,
+  CreateEvidenceLinkInput,
+  ProjectEvidenceConnectorView,
+  SetEvidenceConnectorInput,
+  SavedViewView,
+  CreateSavedViewInput,
+  UpdateSavedViewInput,
 } from '@rm/domain';
 import { getToken } from './auth';
 
@@ -141,4 +161,45 @@ export const api = {
   baselineTree: (key: string, id: string) => call<BaselineTreeView>('GET', `${p(key)}/baselines/${id}/tree`),
   verifyBaseline: (key: string, id: string) => call<BaselineVerifyView>('GET', `${p(key)}/baselines/${id}/verify`),
   diff: (key: string, docId: string, from: string, to: string) => call<DocumentDiffView>('GET', `${p(key)}/documents/${docId}/diff?from=${from}&to=${to}`),
+  signBaseline: (key: string, id: string, input: SignatureRequestInput) => call<{ ok: true }>('POST', `${p(key)}/baselines/${id}/sign`, input),
+
+  // Phase 3: re-authentication + Electronic Signatures
+  reauth: () => call<{ token: string; expiresAt: string }>('POST', '/api/v1/auth/reauth'),
+  signatures: (key: string, entityType: SignableEntityType, entityId: string) => call<SignatureView[]>('GET', `${p(key)}/signatures?entityType=${entityType}&entityId=${entityId}`),
+
+  // Phase 3: comment threads
+  comments: (key: string, entityType: CommentEntityType, entityId: string) => call<CommentView[]>('GET', `${p(key)}/comments?entityType=${entityType}&entityId=${entityId}`),
+  createComment: (key: string, input: CreateCommentInput) => call<CommentView>('POST', `${p(key)}/comments`, input),
+  resolveComment: (key: string, id: string) => call<CommentView>('POST', `${p(key)}/comments/${id}/resolve`),
+  reopenComment: (key: string, id: string) => call<CommentView>('POST', `${p(key)}/comments/${id}/reopen`),
+  deleteComment: (key: string, id: string, reason: string) => call<{ ok: true }>('DELETE', `${p(key)}/comments/${id}`, { reason }),
+
+  // Phase 3: review packages
+  reviewPackages: (key: string) => call<ReviewPackageView[]>('GET', `${p(key)}/review-packages`),
+  createReviewPackage: (key: string, input: CreateReviewPackageInput) => call<ReviewPackageView>('POST', `${p(key)}/review-packages`, input),
+  reviewPackage: (key: string, id: string) => call<ReviewPackageView>('GET', `${p(key)}/review-packages/${id}`),
+  respondReview: (key: string, id: string, input: RespondReviewInput) => call<ReviewPackageView>('POST', `${p(key)}/review-packages/${id}/respond`, input),
+  closeReviewPackage: (key: string, id: string, reason?: string) => call<ReviewPackageView>('POST', `${p(key)}/review-packages/${id}/close`, { reason }),
+
+  // Phase 3: baseline sets
+  baselineSets: (key: string) => call<BaselineSetView[]>('GET', `${p(key)}/baseline-sets`),
+  createBaselineSet: (key: string, input: CreateBaselineSetInput) => call<BaselineSetView>('POST', `${p(key)}/baseline-sets`, input),
+  baselineSet: (key: string, id: string) => call<BaselineSetView>('GET', `${p(key)}/baseline-sets/${id}`),
+  updateBaselineSet: (key: string, id: string, version: number, input: UpdateBaselineSetInput) => call<BaselineSetView>('PATCH', `${p(key)}/baseline-sets/${id}`, input, version),
+  signBaselineSet: (key: string, id: string, input: SignatureRequestInput) => call<{ ok: true }>('POST', `${p(key)}/baseline-sets/${id}/sign`, input),
+
+  // Phase 3: supporting evidence links + the optional Drive/SharePoint folder setting
+  evidence: (key: string, entityType: EvidenceEntityType, entityId: string) => call<EvidenceLinkView[]>('GET', `${p(key)}/evidence?entityType=${entityType}&entityId=${entityId}`),
+  createEvidence: (key: string, input: CreateEvidenceLinkInput) => call<EvidenceLinkView>('POST', `${p(key)}/evidence`, input),
+  deleteEvidence: (key: string, id: string, reason: string) => call<{ ok: true }>('DELETE', `${p(key)}/evidence/${id}`, { reason }),
+  evidenceConnector: (key: string) => call<ProjectEvidenceConnectorView | null>('GET', `${p(key)}/evidence-connector`),
+  setEvidenceConnector: (key: string, input: SetEvidenceConnectorInput) => call<ProjectEvidenceConnectorView>('PUT', `${p(key)}/evidence-connector`, input),
+
+  // Phase 3: saved Views (advanced query language)
+  savedViews: (key: string, documentId?: string | null) => call<SavedViewView[]>('GET', `${p(key)}/views${documentId !== undefined ? `?documentId=${documentId ?? ''}` : ''}`),
+  createSavedView: (key: string, input: CreateSavedViewInput) => call<SavedViewView>('POST', `${p(key)}/views`, input),
+  updateSavedView: (key: string, id: string, version: number, input: UpdateSavedViewInput) => call<SavedViewView>('PATCH', `${p(key)}/views/${id}`, input, version),
+  deleteSavedView: (key: string, id: string) => call<{ ok: true }>('DELETE', `${p(key)}/views/${id}`),
+  validateQuery: (key: string, query: string) => call<{ ok: boolean; error?: string }>('POST', `${p(key)}/views/validate-query`, { query }),
+  viewResults: (key: string, id: string) => call<ArtifactView[]>('GET', `${p(key)}/views/${id}/results`),
 };

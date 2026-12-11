@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { ProjectView } from '@rm/domain';
+import type { ItemTypeDefinition, ProjectView, SignatureMeaning } from '@rm/domain';
 import { api, ApiError } from '../api';
 import { RichTextView } from './RichText';
 import { ImpactTab, LinksTab, useTraceRefresh } from './Traceability';
+import { CommentsPanel } from './Comments';
+import { EvidencePanel } from './Evidence';
+import { SignButton, SignatureList } from './Sign';
 
 /** Side panel: one artifact's current state, attributes, where it is used, full version history and audit trail. */
 export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; artifactKey: string }) {
@@ -16,15 +19,23 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
   const artifact = useQuery({ queryKey: ['artifact', P, artifactKey], queryFn: () => api.artifact(P, artifactKey) });
   const versions = useQuery({ queryKey: ['versions', P, artifactKey, artifact.data?.versionNumber], queryFn: () => api.versions(P, artifactKey), enabled: !!artifact.data });
   const audit = useQuery({ queryKey: ['audit', P, 'artifact', artifactKey, artifact.data?.versionNumber], queryFn: () => api.audit(P, { entityType: 'artifact', entityId: artifactKey }), enabled: !!artifact.data });
-  const [tab, setTab] = useState<'details' | 'links' | 'impact' | 'history' | 'audit'>('details');
+  const TABS = ['details', 'links', 'impact', 'history', 'audit', 'comments', 'evidence'] as const;
+  const [tab, setTab] = useState<(typeof TABS)[number]>('details');
   useEffect(() => {
-    if (urlTab === 'links' || urlTab === 'impact' || urlTab === 'history' || urlTab === 'audit' || urlTab === 'details') setTab(urlTab);
+    if ((TABS as readonly string[]).includes(urlTab ?? '')) setTab(urlTab as (typeof TABS)[number]);
   }, [urlTab, artifactKey]);
   const linkInfo = useQuery({ queryKey: ['artifactLinks', P, artifactKey], queryFn: () => api.artifactLinks(P, artifactKey), enabled: !!artifact.data });
   const linkCount = (linkInfo.data?.outgoing.length ?? 0) + (linkInfo.data?.incoming.length ?? 0);
   const suspectCount = [...(linkInfo.data?.outgoing ?? []), ...(linkInfo.data?.incoming ?? [])].filter((l) => l.isSuspect).length;
   const [expanded, setExpanded] = useState<number | null>(null);
   const [reason, setReason] = useState('');
+  const itemTypes = useQuery({ queryKey: ['itemTypes', P], queryFn: () => api.itemTypes(P) });
+  const itemType = itemTypes.data?.find((t) => t.key === artifact.data?.itemType);
+  const signatures = useQuery({
+    queryKey: ['signatures', P, 'artifact_version', artifact.data?.versionNumber],
+    queryFn: () => api.versions(P, artifactKey).then((vs) => api.signatures(P, 'artifact_version', vs.find((v) => v.versionNumber === artifact.data!.versionNumber)!.id)),
+    enabled: !!artifact.data,
+  });
   const del = useMutation({
     mutationFn: () => api.deleteArtifact(P, artifactKey, reason),
     onSuccess: () => {
@@ -62,7 +73,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
             </p>
           )}
           <div className="tabs">
-            {(['details', 'links', 'impact', 'history', 'audit'] as const).map((t) => (
+            {TABS.map((t) => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
                 {t === 'details' ? (
                   'Details'
@@ -74,8 +85,12 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                   'Impact'
                 ) : t === 'history' ? (
                   `History (${a.versionNumber})`
-                ) : (
+                ) : t === 'audit' ? (
                   'Audit'
+                ) : t === 'comments' ? (
+                  'Comments'
+                ) : (
+                  'Evidence'
                 )}
               </button>
             ))}
@@ -108,6 +123,9 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                   </span>
                 ))}
               </dl>
+              {itemType && !a.deletedAt && (
+                <WorkflowControl project={project} artifactKey={a.key} status={a.status} versionNumber={a.versionNumber} itemType={itemType.definition} />
+              )}
               <h3>Text</h3>
               <RichTextView doc={a.content} />
               <h3>Used in</h3>
@@ -178,9 +196,84 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
               ))}
             </ul>
           )}
+          {tab === 'comments' && <CommentsPanel project={project} entityType="artifact" entityId={a.artifactId} />}
+          {tab === 'evidence' && (
+            <div>
+              <EvidencePanel project={project} entityType="artifact" entityId={a.artifactId} />
+              <h3>Signatures</h3>
+              <SignatureList signatures={signatures.data} />
+            </div>
+          )}
         </>
       )}
     </aside>
+  );
+}
+
+/** Section 4.3: move an artifact along its (optionally configured) workflow, signing when required. */
+function WorkflowControl({
+  project,
+  artifactKey,
+  status,
+  versionNumber,
+  itemType,
+}: {
+  project: ProjectView;
+  artifactKey: string;
+  status: string;
+  versionNumber: number;
+  itemType: ItemTypeDefinition;
+}) {
+  const P = project.key;
+  const qc = useQueryClient();
+  const [next, setNext] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const options = itemType.transitions.length
+    ? itemType.transitions.filter((t) => t.from === status).map((t) => t.to)
+    : itemType.statuses.filter((s) => s !== status);
+  const entryRule = next ? itemType.entryRules[next] : undefined;
+  const refresh = () => {
+    for (const k of ['artifact', 'artifacts', 'tree', 'signatures', 'audit']) void qc.invalidateQueries({ queryKey: [k, P] });
+    setNext('');
+    setError(null);
+  };
+  const move = useMutation({
+    mutationFn: (signature?: { reauthToken: string; meaning: SignatureMeaning; comment?: string }) =>
+      api.updateArtifact(P, artifactKey, versionNumber, { status: next, signature }),
+    onSuccess: refresh,
+    onError: (e: Error) => setError(e.message),
+  });
+  if (options.length === 0) return null;
+  return (
+    <div className="card small">
+      <strong>Workflow</strong>
+      <div className="row">
+        <select value={next} onChange={(e) => setNext(e.target.value)}>
+          <option value="">Move to…</option>
+          {options.map((s) => (
+            <option key={s} value={s}>
+              {s}
+              {itemType.entryRules[s]?.requireSignature ? ` (needs ${itemType.entryRules[s]!.requireSignature} signature)` : ''}
+            </option>
+          ))}
+        </select>
+        {next && !entryRule?.requireSignature && (
+          <button className="primary" disabled={move.isPending} onClick={() => move.mutate(undefined)}>
+            Move to {next}
+          </button>
+        )}
+      </div>
+      {next && entryRule?.requireSignature && (
+        <SignButton
+          meaning={entryRule.requireSignature}
+          label={`Move to ${next} & sign`}
+          onSign={async (reauthToken, comment) => {
+            await move.mutateAsync({ reauthToken, meaning: entryRule.requireSignature!, comment });
+          }}
+        />
+      )}
+      {error && <p className="error small">{error}</p>}
+    </div>
   );
 }
 

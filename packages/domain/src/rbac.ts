@@ -22,6 +22,17 @@ export const PERMISSIONS = [
   'link.delete',
   'link.clear_suspect', // review a suspect link and record a rationale
   'baseline.create',
+  // Phase 3: workflows, reviews & compliance
+  'comment.create',
+  'comment.resolve', // resolve/reopen any thread
+  'review.create', // open a review package
+  'review.respond', // a reviewer approves or requests changes on a package they're assigned to
+  'review.close', // close a review package once every reviewer has responded
+  'signature.create', // sign a transition, baseline, baseline set, or review
+  'baseline_set.create',
+  'evidence.create',
+  'evidence.delete',
+  'view.manage_project', // create/edit/delete project-visibility (shared) saved views
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -39,9 +50,17 @@ const MATRIX: Record<Role, ReadonlySet<Permission>> = {
     'link.delete',
     'link.clear_suspect',
     'baseline.create',
+    'comment.create',
+    'comment.resolve',
+    'review.create',
+    'review.close',
+    'signature.create',
+    'baseline_set.create',
+    'evidence.create',
+    'evidence.delete',
+    'view.manage_project',
   ]),
-  // Reviewers will gain comment/sign permissions in Phase 3.
-  reviewer: new Set<Permission>(['project.read', 'audit.read']),
+  reviewer: new Set<Permission>(['project.read', 'audit.read', 'comment.create', 'comment.resolve', 'review.respond', 'signature.create']),
   viewer: new Set<Permission>(['project.read', 'audit.read']),
 };
 

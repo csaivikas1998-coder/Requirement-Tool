@@ -154,7 +154,13 @@ describe('item type schemas', () => {
   it('refuses changes that would invalidate existing data', async () => {
     const cur = await admin.get(`/api/v1/projects/${P}/item-types/SystemReq`).expect(200);
     const def = cur.body.definition;
-    const bad = { ...def, statuses: def.statuses.filter((s: string) => s !== 'Verified'), attributes: def.attributes.slice(1) };
+    const bad = {
+      ...def,
+      statuses: def.statuses.filter((s: string) => s !== 'Verified'),
+      transitions: def.transitions.filter((t: { from: string; to: string }) => t.from !== 'Verified' && t.to !== 'Verified'),
+      entryRules: Object.fromEntries(Object.entries(def.entryRules).filter(([s]) => s !== 'Verified')),
+      attributes: def.attributes.slice(1),
+    };
     const r = await admin.patch(`/api/v1/projects/${P}/item-types/SystemReq`, { definition: bad }, cur.body.schemaVersion).expect(422);
     expect(r.body.error.details.join('\n')).toMatch(/cannot be removed/);
   });
