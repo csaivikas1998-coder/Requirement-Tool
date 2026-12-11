@@ -5,6 +5,7 @@ import { DEFAULT_TRACE_CHAIN, RESULT_ATTRIBUTE, AttributeDefinitionSchema, type 
 import { api } from '../api';
 import { ArtifactChip, useOpenArtifact } from '../components/Traceability';
 import { toast } from '../components/Toast';
+import { Th, useColumnWidths } from '../components/ResizableColumns';
 
 type Tab = 'coverage' | 'matrix' | 'suspect';
 
@@ -168,61 +169,87 @@ function Coverage({ project }: { project: ProjectView }) {
           ))}
         </div>
       )}
-      {cov.data?.levels.map((l, i) => {
-        const items = gapsOnly ? l.items.filter(gap) : l.items;
-        const isLast = i === cov.data.levels.length - 1;
-        return (
-          <div key={l.itemType}>
-            <h3>
-              {l.name} ({items.length})
-            </h3>
-            {items.length === 0 ? (
-              <p className="muted small">{gapsOnly ? 'No gaps.' : 'No items of this type.'}</p>
-            ) : (
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th style={{ width: '32%' }}>Item</th>
-                    <th>Status</th>
-                    {i > 0 && <th>Traces up to</th>}
-                    {!isLast && <th>Covered by</th>}
-                    <th>Coverage</th>
-                    <th>Verification</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((it) => (
-                    <tr key={it.artifact.id} className={gap(it) ? 'gap-row' : ''}>
-                      <td>
-                        <ArtifactChip a={it.artifact} />
-                      </td>
-                      <td>{it.artifact.status}</td>
-                      {i > 0 && (
-                        <td>
-                          <TraceList traces={it.upstream} />
-                        </td>
-                      )}
-                      {!isLast && (
-                        <td>
-                          <TraceList traces={it.downstream} />
-                        </td>
-                      )}
-                      <td>
-                        {it.covered === false && <span className="pill fail">Not covered</span>}
-                        {it.covered === true && <span className="pill pass">Covered</span>}
-                        {it.orphan === true && <span className="pill notrun">Orphan</span>}
-                      </td>
-                      <td>
-                        <ResultPill r={it.verification} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        );
-      })}
+      {cov.data?.levels.map((l, i) => (
+        <CoverageLevel key={l.itemType} project={project} level={l} i={i} isLast={i === cov.data.levels.length - 1} gapsOnly={gapsOnly} gap={gap} />
+      ))}
+    </div>
+  );
+}
+
+function CoverageLevel({
+  project,
+  level: l,
+  i,
+  isLast,
+  gapsOnly,
+  gap,
+}: {
+  project: ProjectView;
+  level: { itemType: string; name: string; items: CoverageItem[] };
+  i: number;
+  isLast: boolean;
+  gapsOnly: boolean;
+  gap: (it: CoverageItem) => boolean;
+}) {
+  const cols = useColumnWidths(`rm.coverage.widths.${project.key}.${l.itemType}`);
+  const items = gapsOnly ? l.items.filter(gap) : l.items;
+  return (
+    <div>
+      <h3>
+        {l.name} ({items.length})
+      </h3>
+      {items.length === 0 ? (
+        <p className="muted small">{gapsOnly ? 'No gaps.' : 'No items of this type.'}</p>
+      ) : (
+        <table className="grid">
+          <thead>
+            <tr>
+              <Th id="item" cols={cols} width={260}>Item</Th>
+              <Th id="status" cols={cols} width={110}>Status</Th>
+              {i > 0 && (
+                <Th id="up" cols={cols}>
+                  Traces up to
+                </Th>
+              )}
+              {!isLast && (
+                <Th id="down" cols={cols}>
+                  Covered by
+                </Th>
+              )}
+              <Th id="coverage" cols={cols} width={120}>Coverage</Th>
+              <Th id="verification" cols={cols} width={120}>Verification</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((it) => (
+              <tr key={it.artifact.id} className={gap(it) ? 'gap-row' : ''}>
+                <td>
+                  <ArtifactChip a={it.artifact} />
+                </td>
+                <td>{it.artifact.status}</td>
+                {i > 0 && (
+                  <td>
+                    <TraceList traces={it.upstream} />
+                  </td>
+                )}
+                {!isLast && (
+                  <td>
+                    <TraceList traces={it.downstream} />
+                  </td>
+                )}
+                <td>
+                  {it.covered === false && <span className="pill fail">Not covered</span>}
+                  {it.covered === true && <span className="pill pass">Covered</span>}
+                  {it.orphan === true && <span className="pill notrun">Orphan</span>}
+                </td>
+                <td>
+                  <ResultPill r={it.verification} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -318,6 +345,7 @@ function SuspectQueue({ project }: { project: ProjectView }) {
   const P = project.key;
   const q = useQuery({ queryKey: ['links', P, 'suspect'], queryFn: () => api.links(P, { suspect: true }) });
   const [, setParams] = useSearchParams();
+  const cols = useColumnWidths(`rm.suspect.widths.${P}`);
   const review = (key: string) =>
     setParams((p) => {
       const n = new URLSearchParams(p);
@@ -330,11 +358,11 @@ function SuspectQueue({ project }: { project: ProjectView }) {
     <table className="grid">
       <thead>
         <tr>
-          <th>Lower level</th>
-          <th>Link</th>
-          <th>Higher level</th>
-          <th>What changed</th>
-          <th>Suspect since</th>
+          <Th id="lower" cols={cols}>Lower level</Th>
+          <Th id="link" cols={cols} width={140}>Link</Th>
+          <Th id="higher" cols={cols}>Higher level</Th>
+          <Th id="changed" cols={cols} width={220}>What changed</Th>
+          <Th id="since" cols={cols} width={160}>Suspect since</Th>
           <th />
         </tr>
       </thead>

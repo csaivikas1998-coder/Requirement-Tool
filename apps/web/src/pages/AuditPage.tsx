@@ -2,12 +2,14 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import type { ProjectView } from '@rm/domain';
 import { api } from '../api';
+import { Th, useColumnWidths } from '../components/ResizableColumns';
 
 export function AuditPage({ project }: { project: ProjectView }) {
   const P = project.key;
   const log = useQuery({ queryKey: ['audit', P], queryFn: () => api.audit(P) });
   const verify = useMutation({ mutationFn: () => api.verifyAudit(P) });
   const [open, setOpen] = useState<string | null>(null);
+  const cols = useColumnWidths(`rm.audit.widths.${P}`);
   return (
     <div className="page">
       <h1>Audit log</h1>
@@ -26,12 +28,12 @@ export function AuditPage({ project }: { project: ProjectView }) {
       <table className="grid">
         <thead>
           <tr>
-            <th>#</th>
-            <th>When (local)</th>
-            <th>Who</th>
-            <th>Action</th>
-            <th>Entity</th>
-            <th>Reason</th>
+            <Th id="seq" cols={cols} width={50}>#</Th>
+            <Th id="when" cols={cols} width={170}>When (local)</Th>
+            <Th id="who" cols={cols} width={120}>Who</Th>
+            <Th id="action" cols={cols} width={120}>Action</Th>
+            <Th id="entity" cols={cols} width={180}>Entity</Th>
+            <Th id="reason" cols={cols}>Reason</Th>
           </tr>
         </thead>
         <tbody>
