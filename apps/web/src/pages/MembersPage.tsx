@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ROLES, type ProjectView, type Role } from '@rm/domain';
 import { api } from '../api';
+import { Th, useColumnWidths } from '../components/ResizableColumns';
 
 export function MembersPage({ project }: { project: ProjectView }) {
   const P = project.key;
   const qc = useQueryClient();
+  const cols = useColumnWidths(`rm.members.widths.${P}`);
   const members = useQuery({ queryKey: ['members', P], queryFn: () => api.members(P) });
   const manage = project.myPermissions.includes('project.manage');
   const [username, setUsername] = useState('');
@@ -26,8 +28,8 @@ export function MembersPage({ project }: { project: ProjectView }) {
       <table className="grid">
         <thead>
           <tr>
-            <th>User</th>
-            <th>Role</th>
+            <Th id="user" cols={cols}>User</Th>
+            <Th id="role" cols={cols} width={140}>Role</Th>
             <th />
           </tr>
         </thead>

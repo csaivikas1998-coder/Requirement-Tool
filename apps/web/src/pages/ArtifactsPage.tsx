@@ -4,9 +4,11 @@ import { useSearchParams } from 'react-router-dom';
 import { EMPTY_DOC, richTextToPlain, type ArtifactView, type ProjectView, type RichTextDoc } from '@rm/domain';
 import { RichTextEditor } from '../components/RichText';
 import { api } from '../api';
+import { Th, useColumnWidths } from '../components/ResizableColumns';
 
 export function ArtifactsPage({ project }: { project: ProjectView }) {
   const P = project.key;
+  const cols = useColumnWidths(`rm.artifacts.widths.${P}`);
   const [, setParams] = useSearchParams();
   const [viewResults, setViewResults] = useState<ArtifactView[] | null>(null);
   const [q, setQ] = useState('');
@@ -66,11 +68,11 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
       <table className="grid">
         <thead>
           <tr>
-            <th>ID</th>
-            <th>Title</th>
-            <th>Type</th>
-            <th>Status</th>
-            <th>Ver.</th>
+            <Th id="id" cols={cols} width={110}>ID</Th>
+            <Th id="title" cols={cols}>Title</Th>
+            <Th id="type" cols={cols} width={150}>Type</Th>
+            <Th id="status" cols={cols} width={110}>Status</Th>
+            <Th id="ver" cols={cols} width={70}>Ver.</Th>
           </tr>
         </thead>
         <tbody>

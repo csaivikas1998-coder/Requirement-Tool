@@ -5,6 +5,7 @@ import type { BaselineVerifyView, DiffEntry, FieldChange, ProjectView, WordSegme
 import { api } from '../api';
 import { RichTextView } from '../components/RichText';
 import { toast } from '../components/Toast';
+import { Th, useColumnWidths } from '../components/ResizableColumns';
 
 /** List, create, verify and compare the baselines of one document. */
 export function BaselinesPage({ project }: { project: ProjectView }) {
@@ -37,6 +38,7 @@ export function BaselinesPage({ project }: { project: ProjectView }) {
   });
   const items = list.data ?? [];
   const fromId = from || items[0]?.id || '';
+  const cols = useColumnWidths(`rm.baselines.widths.${docId}`);
 
   return (
     <div className="page">
@@ -101,12 +103,12 @@ export function BaselinesPage({ project }: { project: ProjectView }) {
         <table className="grid">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Created</th>
-              <th>By</th>
-              <th>Items</th>
-              <th>Links</th>
-              <th>Fingerprint</th>
+              <Th id="name" cols={cols}>Name</Th>
+              <Th id="created" cols={cols} width={170}>Created</Th>
+              <Th id="by" cols={cols} width={120}>By</Th>
+              <Th id="items" cols={cols} width={70}>Items</Th>
+              <Th id="links" cols={cols} width={70}>Links</Th>
+              <Th id="fingerprint" cols={cols} width={200}>Fingerprint</Th>
               <th />
             </tr>
           </thead>
