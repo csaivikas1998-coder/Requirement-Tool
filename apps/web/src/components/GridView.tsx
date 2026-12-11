@@ -207,7 +207,7 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
 
   const commit = (row: DocumentRowView, patch: UpdateArtifactInput) => {
     setEditing(null);
-    state.updateArtifact.mutate({ row, patch });
+    void state.updateArtifactWithUndo(row, patch, `Edit ${row.artifact.key}`).catch(() => undefined);
     focusSink();
   };
 

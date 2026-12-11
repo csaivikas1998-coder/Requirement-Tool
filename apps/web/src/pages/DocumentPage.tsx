@@ -29,6 +29,24 @@ export function DocumentPage({ project }: { project: ProjectView }) {
           </span>
         </div>
         <div className="row">
+        {state.can.edit && (
+          <span className="row" role="group" aria-label="Undo and redo">
+            <button
+              onClick={() => void state.undo()}
+              disabled={!state.canUndo}
+              title={state.undoLabel ? `Undo: ${state.undoLabel} (Ctrl+Z)` : 'Nothing to undo yet (Ctrl+Z)'}
+            >
+              ↩ Undo
+            </button>
+            <button
+              onClick={() => void state.redo()}
+              disabled={!state.canRedo}
+              title={state.redoLabel ? `Redo: ${state.redoLabel} (Ctrl+Y)` : 'Nothing to redo (Ctrl+Y)'}
+            >
+              ↪ Redo
+            </button>
+          </span>
+        )}
         <Link className="button-link" to={`/p/${project.key}/d/${docId}/baselines`} title="Freeze, view and compare snapshots of this document">
           Baselines
         </Link>
