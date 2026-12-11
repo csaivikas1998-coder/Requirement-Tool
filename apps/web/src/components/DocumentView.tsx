@@ -89,7 +89,7 @@ function Block({ state, row, onEdit, onAdd }: { state: DocumentState; row: Docum
     );
   }
 
-  const move = (p: Placement | null) => p && state.moveNode.mutate({ row, placement: p });
+  const move = (p: Placement | null, label: string) => p && void state.moveNodeWithUndo(row, p, label).catch(() => undefined);
   return (
     <div className={`ld-block depth-${Math.min(row.depth, 6)}`}>
       <div className="ld-body" onDoubleClick={canEdit ? onEdit : undefined}>
@@ -117,16 +117,24 @@ function Block({ state, row, onEdit, onAdd }: { state: DocumentState; row: Docum
         )}
         {state.can.edit && (
           <>
-            <button title="Move up" disabled={!state.moves.up(row)} onClick={() => move(state.moves.up(row))}>
+            <button title="Move up, within this same heading" disabled={!state.moves.up(row)} onClick={() => move(state.moves.up(row), `Move ${a.key} up`)}>
               ↑
             </button>
-            <button title="Move down" disabled={!state.moves.down(row)} onClick={() => move(state.moves.down(row))}>
+            <button title="Move down, within this same heading" disabled={!state.moves.down(row)} onClick={() => move(state.moves.down(row), `Move ${a.key} down`)}>
               ↓
             </button>
-            <button title="Demote (indent)" disabled={!state.moves.indent(row)} onClick={() => move(state.moves.indent(row))}>
+            <button
+              title="Indent: make it a child of the item just above it"
+              disabled={!state.moves.indent(row)}
+              onClick={() => move(state.moves.indent(row), `Indent ${a.key}`)}
+            >
               →
             </button>
-            <button title="Promote (outdent)" disabled={!state.moves.outdent(row)} onClick={() => move(state.moves.outdent(row))}>
+            <button
+              title="Outdent: move it out of its heading, placing it right after that heading"
+              disabled={!state.moves.outdent(row)}
+              onClick={() => move(state.moves.outdent(row), `Outdent ${a.key}`)}
+            >
               ←
             </button>
             <RemoveButton state={state} row={row} />
@@ -191,10 +199,10 @@ function EditBlock({ state, row, onClose }: { state: DocumentState; row: Documen
   const [status, setStatus] = useState(a.status);
   const [reason, setReason] = useState('');
   const save = () => {
-    state.updateArtifact.mutate(
-      { row, patch: { title, content, status, reason: reason.trim() || undefined } },
-      { onSuccess: onClose },
-    );
+    void state
+      .updateArtifactWithUndo(row, { title, content, status, reason: reason.trim() || undefined }, `Edit ${a.key}`)
+      .then(onClose)
+      .catch(() => undefined);
   };
   return (
     <div className="ld-edit card">
