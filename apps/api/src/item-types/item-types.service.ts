@@ -1,8 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationBootstrap } from '@nestjs/common';
+import { sql } from 'kysely';
 import {
   checkItemTypeEvolution,
   formatArtifactKey as formatKey,
   CreateItemTypeSchema,
+  DEFAULT_ITEM_TYPES,
   ItemTypeDefinitionSchema,
   type CreateItemTypeInput,
   type ItemTypeDefinition,
@@ -11,6 +13,7 @@ import {
 import { DATABASE, json, type Database, type Tx } from '../db/database';
 import { AuditService } from '../audit/audit.service';
 import { conflict, notFound, preconditionFailed, unprocessable } from '../common/errors';
+import { SYSTEM_SUBJECT } from '../links/link-types.service';
 
 export interface LoadedItemType {
   id: string;
@@ -22,11 +25,72 @@ export interface LoadedItemType {
 }
 
 @Injectable()
-export class ItemTypesService {
+export class ItemTypesService implements OnApplicationBootstrap {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly audit: AuditService,
   ) {}
+
+  /**
+   * Projects created before Phase 3 have built-in item types with no workflow:
+   * every status is reachable from every other and no status needs a signature.
+   * Give each such built-in type the default transitions and entry rules once, as
+   * the system user, as a normal new schema version with an audit entry.
+   *
+   * Skipped when the type has ever had transitions (an admin who later cleared
+   * them on purpose keeps that choice), already has entry rules, or no longer has
+   * every status the default workflow names.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    const system = await this.db.selectFrom('users').select('id').where('subject', '=', SYSTEM_SUBJECT).executeTakeFirst();
+    if (!system) return;
+    const defaults = new Map(
+      DEFAULT_ITEM_TYPES.filter((d) => (d.definition.transitions?.length ?? 0) > 0).map((d) => [d.key, ItemTypeDefinitionSchema.parse(d.definition)]),
+    );
+    if (defaults.size === 0) return;
+    const candidates = await this.db
+      .selectFrom('item_types as t')
+      .innerJoin('projects as p', 'p.id', 't.project_id')
+      .select(['t.id', 't.project_id', 't.key'])
+      .where('p.deleted_at', 'is', null)
+      .where('t.key', 'in', [...defaults.keys()])
+      .where(sql<boolean>`coalesce(jsonb_array_length(t.definition->'transitions'), 0) = 0`)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('item_type_versions as v')
+              .select('v.item_type_id')
+              .whereRef('v.item_type_id', '=', 't.id')
+              .where(sql<boolean>`coalesce(jsonb_array_length(v.definition->'transitions'), 0) > 0`),
+          ),
+        ),
+      )
+      .execute();
+    for (const c of candidates) {
+      await this.db.transaction().execute(async (trx) => {
+        const row = await trx.selectFrom('item_types').selectAll().where('id', '=', c.id).forUpdate().executeTakeFirstOrThrow();
+        const current = ItemTypesService.load(row);
+        const wanted = defaults.get(c.key)!;
+        if (current.definition.transitions.length > 0 || Object.keys(current.definition.entryRules).length > 0) return;
+        const named = new Set([...wanted.transitions.flatMap((t) => [t.from, t.to]), ...Object.keys(wanted.entryRules)]);
+        if ([...named].some((s) => !current.definition.statuses.includes(s))) return;
+        const definition = ItemTypeDefinitionSchema.parse({ ...current.definition, transitions: wanted.transitions, entryRules: wanted.entryRules });
+        const next = current.schemaVersion + 1;
+        await trx.updateTable('item_types').set({ definition: json(definition), schema_version: next, updated_at: new Date() }).where('id', '=', row.id).execute();
+        await trx.insertInto('item_type_versions').values({ item_type_id: row.id, schema_version: next, definition: json(definition), created_by: system.id }).execute();
+        await this.audit.append(trx, {
+          projectId: c.project_id,
+          actorId: system.id,
+          action: 'item_type.updated',
+          entityType: 'item_type',
+          entityId: c.key,
+          before: { schemaVersion: current.schemaVersion, definition: current.definition },
+          after: { schemaVersion: next, definition },
+          reason: 'default workflow added by the Phase 3 upgrade',
+        });
+      });
+    }
+  }
 
   /** Last number handed out per prefix in one project. A prefix with no row yet starts at 1. */
   async nextKeys(projectId: string): Promise<Map<string, string>> {

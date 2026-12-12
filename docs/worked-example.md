@@ -553,6 +553,8 @@ SYS-0003's item type (System Requirement) now defines a workflow: `Draft → In 
 1. Open **SYS-0003** and look at the **Move to…** control near the top of the Details tab. The drop-down only lists `Approved` and `Draft` — not `Verified` or `Implemented` — because those aren't reachable directly from *In Review*.
 2. Pick **Approved**. Because Approved has an entry rule requiring a signature, the button reads **Move to Approved & sign** instead of a plain **Move to Approved**.
 
+> **If the drop-down lists every status and the button just says _Move to Approved_:** your AEB project was created before Phase 3, so its item types had no workflow yet. Pull the latest code and restart the API (`pnpm demo:api`); on start-up it gives older projects' built-in requirement and test-case types the default workflow once (you'll see an *item_type.updated* row by *System* in the Audit log). Then reload the page.
+
 **You should see:** the button is there and enabled — SYS-0003 already satisfies the other two guards (non-empty text, no suspect links). If you want to see a guard actually block a move, try it on **SW-0005** (orphan, no links, but no suspect-link rule on Software Requirement either) or temporarily blank out an item's text first; either way the error names exactly which rule failed (empty text, suspect links, or a missing/wrong signature), and nothing is half-applied.
 
 ### Step 10.2: Get a reviewer in place
