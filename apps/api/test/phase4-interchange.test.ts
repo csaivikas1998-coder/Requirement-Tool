@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { unzipSync, strFromU8 } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Response } from 'superagent';
+import type { IncomingMessage } from 'node:http';
 import { Api, createTestApp, doc, setupProject, type TestApp } from './helpers';
 
 let t: TestApp;
@@ -11,7 +11,7 @@ let P: string;
 const base = () => `/api/v1/projects/${P}`;
 
 /** Collect a binary response body as a Buffer. */
-function binary(res: Response, cb: (err: Error | null, body: Buffer) => void) {
+function binary(res: IncomingMessage, cb: (err: Error | null, body: Buffer) => void) {
   const chunks: Buffer[] = [];
   res.on('data', (c: Buffer) => chunks.push(c));
   res.on('end', () => cb(null, Buffer.concat(chunks)));
