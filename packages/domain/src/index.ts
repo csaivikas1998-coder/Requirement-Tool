@@ -14,3 +14,5 @@ export * from './baseline-sets';
 export * from './evidence';
 export * from './query-language';
 export * from './saved-views';
+export * from './verification';
+export * from './integrations';

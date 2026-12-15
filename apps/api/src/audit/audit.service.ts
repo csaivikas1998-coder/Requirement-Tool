@@ -45,7 +45,26 @@ export type AuditAction =
   | 'evidence_connector.set'
   | 'saved_view.created'
   | 'saved_view.updated'
-  | 'saved_view.deleted';
+  | 'saved_view.deleted'
+  | 'test_run.created'
+  | 'test_run.results_recorded'
+  | 'test_run.closed'
+  | 'api_token.created'
+  | 'api_token.revoked'
+  | 'webhook.created'
+  | 'webhook.updated'
+  | 'webhook.deleted'
+  | 'git_integration.set'
+  | 'external_ref.created'
+  | 'external_ref.deleted'
+  | 'interchange.imported'
+  | 'feature.created'
+  | 'feature.updated'
+  | 'variant.created'
+  | 'variant.updated'
+  | 'variant.deleted'
+  | 'document.branched'
+  | 'branch.synced';
 
 export interface AuditInput {
   projectId: string;
@@ -67,7 +86,14 @@ export interface AuditInput {
     | 'baseline_set'
     | 'evidence_link'
     | 'evidence_connector'
-    | 'saved_view';
+    | 'saved_view'
+    | 'test_run'
+    | 'api_token'
+    | 'webhook'
+    | 'git_integration'
+    | 'external_ref'
+    | 'feature'
+    | 'variant';
   entityId: string;
   before?: unknown;
   after?: unknown;

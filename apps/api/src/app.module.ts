@@ -37,6 +37,13 @@ import { EvidenceService } from './evidence/evidence.service';
 import { EvidenceController } from './evidence/evidence.controller';
 import { SavedViewsService } from './saved-views/saved-views.service';
 import { SavedViewsController } from './saved-views/saved-views.controller';
+import { TestRunsService } from './verification/test-runs.service';
+import { TestRunsController } from './verification/test-runs.controller';
+import { ApiTokensService } from './integrations/api-tokens.service';
+import { WebhooksService } from './integrations/webhooks.service';
+import { ExternalRefsService } from './integrations/external-refs.service';
+import { GitHookController, IntegrationsController } from './integrations/integrations.controller';
+import { OslcController } from './integrations/oslc.controller';
 
 @Controller('api')
 class HealthController {
@@ -86,6 +93,10 @@ export class AppModule {
         ReviewsController,
         EvidenceController,
         SavedViewsController,
+        TestRunsController,
+        IntegrationsController,
+        GitHookController,
+        OslcController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: opts.config },
@@ -111,6 +122,10 @@ export class AppModule {
         ReviewsService,
         EvidenceService,
         SavedViewsService,
+        TestRunsService,
+        ApiTokensService,
+        WebhooksService,
+        ExternalRefsService,
       ],
     };
   }

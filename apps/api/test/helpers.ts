@@ -3,7 +3,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Client } from 'pg';
 import request from 'supertest';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/common/app-setup';
 import { loadConfig } from '../src/config';
 import { DevTokenVerifier, type TokenVerifier } from '../src/auth/token-verifier';
 import { TEST_DATABASE_URL } from './global-setup';
@@ -18,10 +20,11 @@ export interface TestApp {
 }
 
 export async function createTestApp(verifier?: TokenVerifier): Promise<TestApp> {
-  const config = loadConfig({ DATABASE_URL: TEST_DATABASE_URL, AUTH_MODE: 'dev', DEV_JWT_SECRET: SECRET } as NodeJS.ProcessEnv);
+  const config = loadConfig({ DATABASE_URL: TEST_DATABASE_URL, AUTH_MODE: 'dev', DEV_JWT_SECRET: SECRET, WEBHOOK_POLL_MS: '0' } as NodeJS.ProcessEnv);
   const dev = new DevTokenVerifier(SECRET);
   const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot({ config, verifier: verifier ?? dev })] }).compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
+  configureApp(app);
   await app.init();
   return {
     app,

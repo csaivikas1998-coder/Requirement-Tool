@@ -325,6 +325,132 @@ export interface SavedViewsTable {
   updated_at: Timestamp;
 }
 
+export interface TestRunsTable {
+  id: Generated<string>;
+  project_id: string;
+  number: number;
+  name: string;
+  description: string | null;
+  status: Generated<string>;
+  source: Generated<string>;
+  ci: Json<Record<string, unknown>> | null;
+  baseline_id: string | null;
+  created_at: Timestamp;
+  created_by: string;
+  closed_at: Date | null;
+  closed_by: string | null;
+}
+
+export interface TestRunCasesTable {
+  run_id: string;
+  artifact_id: string;
+  added_at: Timestamp;
+  added_by: string;
+}
+
+export interface TestResultsTable {
+  id: Generated<string>;
+  project_id: string;
+  run_id: string;
+  artifact_id: string;
+  artifact_version_id: string;
+  result: string;
+  notes: string | null;
+  duration_ms: number | null;
+  external_ref: string | null;
+  recorded_at: Timestamp;
+  recorded_by: string;
+}
+
+export interface ApiTokensTable {
+  id: Generated<string>;
+  project_id: string;
+  user_id: string;
+  name: string;
+  token_prefix: string;
+  token_hash: string;
+  role: string;
+  expires_at: Date | null;
+  last_used_at: Date | null;
+  created_at: Timestamp;
+  created_by: string;
+  revoked_at: Date | null;
+  revoked_by: string | null;
+}
+
+export interface WebhooksTable {
+  id: Generated<string>;
+  project_id: string;
+  url: string;
+  secret: string;
+  events: string[];
+  active: Generated<boolean>;
+  last_seq: ColumnType<number, number | undefined, number>;
+  version_number: Generated<number>;
+  created_at: Timestamp;
+  created_by: string;
+  updated_at: Timestamp;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+export interface WebhookDeliveriesTable {
+  id: Generated<string>;
+  webhook_id: string;
+  audit_seq: number;
+  event: string;
+  ok: boolean;
+  status_code: number | null;
+  error: string | null;
+  attempts: number;
+  delivered_at: Timestamp;
+}
+
+export interface GitIntegrationsTable {
+  project_id: string;
+  secret: string;
+  repo_url: string | null;
+  updated_at: Timestamp;
+  updated_by: string;
+}
+
+export interface ExternalRefsTable {
+  id: Generated<string>;
+  project_id: string;
+  artifact_id: string;
+  kind: string;
+  url: string;
+  ref: string | null;
+  title: string | null;
+  source: string;
+  created_at: Timestamp;
+  created_by: string;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+export interface ReqifIdentifiersTable {
+  project_id: string;
+  artifact_id: string;
+  identifier: string;
+  origin: string;
+  extension: Json<Record<string, unknown>>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface ReqifDocumentIdentifiersTable {
+  project_id: string;
+  document_id: string;
+  identifier: string;
+}
+
+export interface ReqifLinkIdentifiersTable {
+  project_id: string;
+  link_id: string;
+  identifier: string;
+}
+
 export interface DB {
   users: UsersTable;
   projects: ProjectsTable;
@@ -352,6 +478,17 @@ export interface DB {
   evidence_links: EvidenceLinksTable;
   project_evidence_connectors: ProjectEvidenceConnectorsTable;
   saved_views: SavedViewsTable;
+  test_runs: TestRunsTable;
+  test_run_cases: TestRunCasesTable;
+  test_results: TestResultsTable;
+  api_tokens: ApiTokensTable;
+  webhooks: WebhooksTable;
+  webhook_deliveries: WebhookDeliveriesTable;
+  git_integrations: GitIntegrationsTable;
+  external_refs: ExternalRefsTable;
+  reqif_identifiers: ReqifIdentifiersTable;
+  reqif_document_identifiers: ReqifDocumentIdentifiersTable;
+  reqif_link_identifiers: ReqifLinkIdentifiersTable;
 }
 
 export type UserRow = Selectable<UsersTable>;
