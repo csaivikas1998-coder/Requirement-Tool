@@ -68,6 +68,8 @@ export interface ArtifactVersionView {
   changeReason: string | null;
   createdAt: string;
   createdBy: UserView;
+  /** Phase 4 variants: which variants include this version; null = all. */
+  applicability: string | null;
 }
 
 export interface ArtifactView extends ArtifactVersionView {

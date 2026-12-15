@@ -103,7 +103,12 @@ export const MatrixQuerySchema = z.object({
 });
 
 export const CreateBaselineSchema = z
-  .object({ name: z.string().trim().min(1).max(200), description: z.string().max(5000).optional() })
+  .object({
+    name: z.string().trim().min(1).max(200),
+    description: z.string().max(5000).optional(),
+    /** Phase 4: baseline only what this variant includes. */
+    variantId: z.string().uuid().optional(),
+  })
   .strict();
 export type CreateBaselineInput = z.infer<typeof CreateBaselineSchema>;
 
@@ -253,6 +258,8 @@ export interface BaselineView {
   snapshotHash: string;
   createdAt: string;
   createdBy: string;
+  /** Phase 4: the variant this baseline was taken for, with the feature selection frozen at that time. */
+  variant: { id: string; name: string; features: string[] } | null;
 }
 
 export interface BaselineVerifyView {

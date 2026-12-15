@@ -190,7 +190,13 @@ export class LinksService {
   }
 
   async create(ctx: ActorCtx, input: CreateLinkInput): Promise<LinkView> {
-    const id = await this.db.transaction().execute(async (trx) => {
+    const id = await this.db.transaction().execute((trx) => this.createInTx(trx, ctx, input));
+    return this.get(ctx, id);
+  }
+
+  /** Create a link inside the caller's transaction (imports). Returns the new link's id. */
+  async createInTx(trx: Tx, ctx: ActorCtx, input: CreateLinkInput): Promise<string> {
+    {
       const lt = await trx.selectFrom('link_types').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', input.linkType).executeTakeFirst();
       if (!lt) throw notFound(`link type ${input.linkType}`);
       if (lt.retired) throw unprocessable(`link type ${input.linkType} is retired`);
@@ -239,8 +245,7 @@ export class LinksService {
         reason: input.reason,
       });
       return row.id;
-    });
-    return this.get(ctx, id);
+    }
   }
 
   async remove(ctx: ActorCtx, id: string, expected: number, reason: string): Promise<LinkView> {

@@ -177,16 +177,12 @@ CREATE UNIQUE INDEX external_refs_unique ON external_refs (artifact_id, kind, ur
 -- ---------------------------------------------------------------- ReqIF
 -- The ReqIF IDENTIFIER an item is exchanged under. Imported identifiers are kept
 -- verbatim so a supplier/OEM round trip matches items instead of duplicating them.
--- `extension` keeps attribute values (and their ReqIF definitions) that the
--- project's schema cannot hold, so they are written back out on export.
+-- Items first exported from here use "_rm-<artifact uuid>", which needs no row.
 CREATE TABLE reqif_identifiers (
   project_id  uuid NOT NULL REFERENCES projects(id),
   artifact_id uuid NOT NULL REFERENCES artifacts(id),
   identifier  text NOT NULL,
-  origin      text NOT NULL CHECK (origin IN ('export', 'import')),
-  extension   jsonb NOT NULL DEFAULT '{}',
   created_at  timestamptz NOT NULL DEFAULT now(),
-  updated_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (project_id, identifier),
   UNIQUE (project_id, artifact_id)
 );
@@ -206,4 +202,26 @@ CREATE TABLE reqif_link_identifiers (
   identifier  text NOT NULL,
   PRIMARY KEY (project_id, identifier),
   UNIQUE (project_id, link_id)
+);
+
+-- Extension bag (Section 6.6, zero silent data loss): metadata from an imported
+-- ReqIF/Word/Excel file that the project schema has no place for, per item, so
+-- an export writes it back out. Latest import wins; history is in the audit log.
+CREATE TABLE artifact_extensions (
+  artifact_id uuid PRIMARY KEY REFERENCES artifacts(id),
+  project_id  uuid NOT NULL REFERENCES projects(id),
+  data        jsonb NOT NULL DEFAULT '{}',
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- Files embedded in a .reqifz (images, OLE objects) referenced by an item's XHTML.
+-- Stored once per content hash so a re-export reproduces the archive.
+CREATE TABLE reqif_attachments (
+  project_id  uuid NOT NULL REFERENCES projects(id),
+  sha256      char(64) NOT NULL,
+  path        text NOT NULL,
+  mime_type   text,
+  bytes       bytea NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (project_id, path)
 );

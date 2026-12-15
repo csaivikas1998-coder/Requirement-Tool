@@ -75,6 +75,8 @@ export interface ArtifactsTable {
   updated_by: string;
   deleted_at: Date | null;
   deleted_by: string | null;
+  branched_from_artifact_id: ColumnType<string | null, string | null | undefined, string | null>;
+  branched_from_version_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface ArtifactVersionsTable {
@@ -92,6 +94,8 @@ export interface ArtifactVersionsTable {
   change_reason: string | null;
   created_at: Timestamp;
   created_by: string;
+  /** Phase 4 variants: which variants include this version ("ACC AND NOT Trailer"); null = all. */
+  applicability: ColumnType<string | null, string | null | undefined, never>;
 }
 
 export interface DocumentsTable {
@@ -105,6 +109,9 @@ export interface DocumentsTable {
   updated_at: Timestamp;
   deleted_at: Date | null;
   deleted_by: string | null;
+  branched_from_document_id: ColumnType<string | null, string | null | undefined, string | null>;
+  branched_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  branched_variant_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface DocumentNodesTable {
@@ -185,6 +192,9 @@ export interface BaselinesTable {
   snapshot_hash: string;
   created_at: Timestamp;
   created_by: string;
+  variant_id: ColumnType<string | null, string | null | undefined, never>;
+  variant_name: ColumnType<string | null, string | null | undefined, never>;
+  variant_features: ColumnType<string[] | null, string[] | null | undefined, never>;
 }
 
 export interface BaselineNodesTable {
@@ -339,6 +349,7 @@ export interface TestRunsTable {
   created_by: string;
   closed_at: Date | null;
   closed_by: string | null;
+  variant_id: ColumnType<string | null, string | null | undefined, never>;
 }
 
 export interface TestRunCasesTable {
@@ -433,10 +444,23 @@ export interface ReqifIdentifiersTable {
   project_id: string;
   artifact_id: string;
   identifier: string;
-  origin: string;
-  extension: Json<Record<string, unknown>>;
   created_at: Timestamp;
+}
+
+export interface ArtifactExtensionsTable {
+  artifact_id: string;
+  project_id: string;
+  data: Json<Record<string, unknown>>;
   updated_at: Timestamp;
+}
+
+export interface ReqifAttachmentsTable {
+  project_id: string;
+  sha256: string;
+  path: string;
+  mime_type: string | null;
+  bytes: Buffer;
+  created_at: Timestamp;
 }
 
 export interface ReqifDocumentIdentifiersTable {
@@ -449,6 +473,35 @@ export interface ReqifLinkIdentifiersTable {
   project_id: string;
   link_id: string;
   identifier: string;
+}
+
+export interface FeaturesTable {
+  id: Generated<string>;
+  project_id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  parent_id: string | null;
+  kind: string;
+  retired: Generated<boolean>;
+  version_number: Generated<number>;
+  created_at: Timestamp;
+  created_by: string;
+  updated_at: Timestamp;
+}
+
+export interface VariantsTable {
+  id: Generated<string>;
+  project_id: string;
+  name: string;
+  description: string | null;
+  features: string[];
+  version_number: Generated<number>;
+  created_at: Timestamp;
+  created_by: string;
+  updated_at: Timestamp;
+  deleted_at: Date | null;
+  deleted_by: string | null;
 }
 
 export interface DB {
@@ -489,6 +542,10 @@ export interface DB {
   reqif_identifiers: ReqifIdentifiersTable;
   reqif_document_identifiers: ReqifDocumentIdentifiersTable;
   reqif_link_identifiers: ReqifLinkIdentifiersTable;
+  artifact_extensions: ArtifactExtensionsTable;
+  reqif_attachments: ReqifAttachmentsTable;
+  features: FeaturesTable;
+  variants: VariantsTable;
 }
 
 export type UserRow = Selectable<UsersTable>;

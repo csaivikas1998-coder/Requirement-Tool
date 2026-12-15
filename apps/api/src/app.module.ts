@@ -44,6 +44,12 @@ import { WebhooksService } from './integrations/webhooks.service';
 import { ExternalRefsService } from './integrations/external-refs.service';
 import { GitHookController, IntegrationsController } from './integrations/integrations.controller';
 import { OslcController } from './integrations/oslc.controller';
+import { VariantsService } from './variants/variants.service';
+import { BranchesService } from './variants/branches.service';
+import { VariantsController } from './variants/variants.controller';
+import { ImportEngine } from './interchange/import-engine';
+import { InterchangeService } from './interchange/interchange.service';
+import { InterchangeController } from './interchange/interchange.controller';
 
 @Controller('api')
 class HealthController {
@@ -96,6 +102,8 @@ export class AppModule {
         TestRunsController,
         IntegrationsController,
         GitHookController,
+        VariantsController,
+        InterchangeController,
         OslcController,
       ],
       providers: [
@@ -126,6 +134,10 @@ export class AppModule {
         ApiTokensService,
         WebhooksService,
         ExternalRefsService,
+        VariantsService,
+        BranchesService,
+        ImportEngine,
+        InterchangeService,
       ],
     };
   }

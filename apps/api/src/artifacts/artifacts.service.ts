@@ -3,6 +3,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import {
   formatArtifactKey as formatKey,
+  featuresIn,
+  parseApplicability,
   canonicalJson,
   checkTransition,
   EMPTY_DOC,
@@ -50,11 +52,12 @@ interface VersionFields {
   status: string;
   priority: Priority | null;
   attributes: Record<string, unknown>;
+  applicability: string | null;
 }
 
 /** Summary written to the audit log (bodies live in artifact_versions). */
 function auditSummary(versionNumber: number, f: VersionFields, hash: string): Record<string, unknown> {
-  return { versionNumber, title: f.title, status: f.status, priority: f.priority, attributes: f.attributes, contentHash: hash };
+  return { versionNumber, title: f.title, status: f.status, priority: f.priority, attributes: f.attributes, applicability: f.applicability, contentHash: hash };
 }
 
 @Injectable()
@@ -93,6 +96,7 @@ export class ArtifactsService {
       attributes: v.custom_attributes,
       contentHash: v.content_hash.trim(),
       changeReason: v.change_reason,
+      applicability: v.applicability ?? null,
       createdAt: v.created_at.toISOString(),
       createdBy: { id: v.created_by, username: v.username, displayName: v.display_name, email: v.email },
     };
@@ -312,6 +316,27 @@ export class ArtifactsService {
     return this.get(ctx, newKey);
   }
 
+  /**
+   * Phase 4 variants: an applicability rule must parse and name only features of
+   * this project's feature model. Stored normalised (trimmed); empty means "all".
+   */
+  async checkApplicability(trx: Tx, projectId: string, rule: string | null | undefined): Promise<string | null> {
+    const r = rule?.trim();
+    if (!r) return null;
+    let used: Set<string>;
+    try {
+      used = featuresIn(parseApplicability(r));
+    } catch (e) {
+      throw unprocessable(`applicability rule: ${(e as Error).message}`);
+    }
+    if (used.size) {
+      const known = await trx.selectFrom('features').select('key').where('project_id', '=', projectId).where('key', 'in', [...used]).execute();
+      const missing = [...used].filter((k) => !known.some((x) => x.key === k));
+      if (missing.length) throw unprocessable(`applicability rule names unknown feature(s): ${missing.join(', ')}`);
+    }
+    return r;
+  }
+
   private assertStatus(type: LoadedItemType, status: string): void {
     if (!type.definition.statuses.includes(status)) {
       throw unprocessable(`status "${status}" is not valid for ${type.key}`, { allowed: type.definition.statuses });
@@ -338,6 +363,7 @@ export class ArtifactsService {
       status,
       priority: input.priority ?? null,
       attributes: attrs.value,
+      applicability: await this.checkApplicability(trx, ctx.projectId, input.applicability),
     };
     const key = await this.allocateKey(trx, ctx.projectId, type.prefix);
     const artifactId = randomUUID();
@@ -358,6 +384,7 @@ export class ArtifactsService {
         priority: fields.priority,
         custom_attributes: json(fields.attributes),
         content_hash: hash,
+        applicability: fields.applicability,
         created_by: ctx.actorId,
       })
       .execute();
@@ -416,7 +443,7 @@ export class ArtifactsService {
   }
 
   /** One edit inside the caller's transaction. Returns false when nothing changes (no new version). */
-  private async updateInTx(trx: Tx, ctx: ActorCtx, key: string, expectedVersion: number, input: UpdateArtifactInput): Promise<boolean> {
+  async updateInTx(trx: Tx, ctx: ActorCtx, key: string, expectedVersion: number, input: UpdateArtifactInput): Promise<boolean> {
     const a = await trx.selectFrom('artifacts').selectAll().where('project_id', '=', ctx.projectId).where('key', '=', key).orderBy(liveFirst).orderBy('deleted_at', 'desc').forUpdate().executeTakeFirst();
     if (!a) throw notFound(`artifact ${key}`);
     if (a.deleted_at) throw conflict(`artifact ${key} is deleted`);
@@ -450,6 +477,7 @@ export class ArtifactsService {
       status: cur.status,
       priority: cur.priority as Priority | null,
       attributes: prevAttrs,
+      applicability: cur.applicability ?? null,
     };
     const next: VersionFields = {
       title: input.title ?? cur.title,
@@ -457,6 +485,10 @@ export class ArtifactsService {
       status: nextStatus,
       priority: input.priority === undefined ? prev.priority : input.priority,
       attributes: attrs.value,
+      applicability:
+        input.applicability === undefined || (input.applicability ?? null) === prev.applicability
+          ? prev.applicability
+          : await this.checkApplicability(trx, ctx.projectId, input.applicability),
     };
     if (canonicalJson(prev) === canonicalJson(next)) return false; // no-op: no new version
     // Section 4.3: guard conditions and the Electronic Signature an entry rule asks for.
@@ -493,6 +525,7 @@ export class ArtifactsService {
         priority: next.priority,
         custom_attributes: json(next.attributes),
         content_hash: hash,
+        applicability: next.applicability,
         change_reason: input.reason ?? null,
         created_by: ctx.actorId,
       })
