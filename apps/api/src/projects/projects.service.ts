@@ -99,6 +99,8 @@ export class ProjectsService {
       .innerJoin('users as u', 'u.id', 'm.user_id')
       .select(['u.id', 'u.username', 'u.display_name', 'u.email', 'm.role', 'm.granted_at'])
       .where('m.project_id', '=', projectId)
+      // API tokens act as service users; they are listed under Integrations instead.
+      .where('u.subject', 'not like', 'rm:token:%')
       .orderBy('u.username')
       .execute();
     return rows.map((r) => ({

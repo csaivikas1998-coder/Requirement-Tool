@@ -47,6 +47,34 @@ import type {
   SavedViewView,
   CreateSavedViewInput,
   UpdateSavedViewInput,
+  TestRunView,
+  TestRunDetailView,
+  CreateTestRunInput,
+  RecordResultsInput,
+  ArtifactVerificationView,
+  JUnitImportView,
+  ApiTokenView,
+  CreatedApiTokenView,
+  CreateApiTokenInput,
+  WebhookView,
+  CreatedWebhookView,
+  CreateWebhookInput,
+  UpdateWebhookInput,
+  WebhookDeliveryView,
+  GitIntegrationView,
+  SetGitIntegrationInput,
+  ExternalRefView,
+  CreateExternalRefInput,
+  FeatureView,
+  CreateFeatureInput,
+  UpdateFeatureInput,
+  VariantView,
+  CreateVariantInput,
+  UpdateVariantInput,
+  BranchDocumentInput,
+  BranchStatusView,
+  InterchangeFormat,
+  ImportReportView,
 } from '@rm/domain';
 import { getToken } from './auth';
 
@@ -79,6 +107,43 @@ async function call<T>(method: string, path: string, body?: unknown, ifMatch?: n
     throw new ApiError(r.status, e.code ?? 'error', `${e.message ?? r.statusText}${details}`, e.details);
   }
   return data as T;
+}
+
+/** Send a file as the request body; answers JSON. A 422 import report is returned, not thrown. */
+async function upload<T>(path: string, file: Blob, fileName?: string, acceptStatus: number[] = []): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+  const token = await getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (fileName) headers['X-File-Name'] = encodeURIComponent(fileName);
+  const r = await fetch(path, { method: 'POST', headers, body: file });
+  const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
+  if (!r.ok && !acceptStatus.includes(r.status)) {
+    const e = data?.error ?? {};
+    throw new ApiError(r.status, e.code ?? 'error', e.message ?? r.statusText, e.details);
+  }
+  return data as T;
+}
+
+/** Fetch a file and hand it to the browser as a download. */
+async function download(path: string, init: RequestInit = {}): Promise<void> {
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
+  const token = await getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const r = await fetch(path, { ...init, headers });
+  if (!r.ok) {
+    const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
+    throw new ApiError(r.status, data?.error?.code ?? 'error', data?.error?.message ?? r.statusText);
+  }
+  const cd = r.headers.get('content-disposition') ?? '';
+  const name = /filename\*=UTF-8''([^;]+)/.exec(cd)?.[1] ?? /filename="([^"]+)"/.exec(cd)?.[1] ?? 'export';
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = decodeURIComponent(name);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const p = (key: string) => `/api/v1/projects/${encodeURIComponent(key)}`;
@@ -202,4 +267,58 @@ export const api = {
   deleteSavedView: (key: string, id: string) => call<{ ok: true }>('DELETE', `${p(key)}/views/${id}`),
   validateQuery: (key: string, query: string) => call<{ ok: boolean; error?: string }>('POST', `${p(key)}/views/validate-query`, { query }),
   viewResults: (key: string, id: string) => call<ArtifactView[]>('GET', `${p(key)}/views/${id}/results`),
+
+  // Phase 4: test runs (V&V)
+  testRuns: (key: string) => call<TestRunView[]>('GET', `${p(key)}/test-runs`),
+  testRun: (key: string, id: string | number) => call<TestRunDetailView>('GET', `${p(key)}/test-runs/${id}`),
+  createTestRun: (key: string, input: CreateTestRunInput) => call<TestRunDetailView>('POST', `${p(key)}/test-runs`, input),
+  recordResults: (key: string, id: string | number, input: RecordResultsInput) => call<TestRunDetailView>('POST', `${p(key)}/test-runs/${id}/results`, input),
+  closeTestRun: (key: string, id: string | number, reason?: string) => call<TestRunDetailView>('POST', `${p(key)}/test-runs/${id}/close`, { reason }),
+  importJUnit: (key: string, file: Blob, q: { name?: string; run?: string; close?: boolean }) => {
+    const s = new URLSearchParams();
+    if (q.name) s.set('name', q.name);
+    if (q.run) s.set('run', q.run);
+    if (q.close) s.set('close', 'true');
+    return upload<JUnitImportView>(`${p(key)}/test-runs/import/junit?${s}`, file);
+  },
+  verification: (key: string, artifactKey: string) => call<ArtifactVerificationView>('GET', `${p(key)}/artifacts/${artifactKey}/verification`),
+
+  // Phase 4: integrations
+  apiTokens: (key: string) => call<ApiTokenView[]>('GET', `${p(key)}/api-tokens`),
+  createApiToken: (key: string, input: CreateApiTokenInput) => call<CreatedApiTokenView>('POST', `${p(key)}/api-tokens`, input),
+  revokeApiToken: (key: string, id: string, reason?: string) => call<ApiTokenView>('POST', `${p(key)}/api-tokens/${id}/revoke`, { reason }),
+  webhooks: (key: string) => call<WebhookView[]>('GET', `${p(key)}/webhooks`),
+  createWebhook: (key: string, input: CreateWebhookInput) => call<CreatedWebhookView>('POST', `${p(key)}/webhooks`, input),
+  updateWebhook: (key: string, id: string, version: number, input: UpdateWebhookInput) => call<WebhookView>('PATCH', `${p(key)}/webhooks/${id}`, input, version),
+  deleteWebhook: (key: string, id: string, reason: string) => call<{ ok: true }>('DELETE', `${p(key)}/webhooks/${id}`, { reason }),
+  webhookDeliveries: (key: string, id: string) => call<WebhookDeliveryView[]>('GET', `${p(key)}/webhooks/${id}/deliveries`),
+  pingWebhook: (key: string, id: string) => call<WebhookDeliveryView>('POST', `${p(key)}/webhooks/${id}/ping`),
+  gitIntegration: (key: string) => call<GitIntegrationView | null>('GET', `${p(key)}/git-integration`),
+  setGitIntegration: (key: string, input: SetGitIntegrationInput) => call<GitIntegrationView>('PUT', `${p(key)}/git-integration`, input),
+  externalRefs: (key: string, artifactKey: string) => call<ExternalRefView[]>('GET', `${p(key)}/external-refs?artifact=${artifactKey}`),
+  createExternalRef: (key: string, input: CreateExternalRefInput) => call<ExternalRefView>('POST', `${p(key)}/external-refs`, input),
+  deleteExternalRef: (key: string, id: string, reason: string) => call<{ ok: true }>('DELETE', `${p(key)}/external-refs/${id}`, { reason }),
+
+  // Phase 4: variants and branching
+  features: (key: string) => call<FeatureView[]>('GET', `${p(key)}/features`),
+  createFeature: (key: string, input: CreateFeatureInput) => call<FeatureView>('POST', `${p(key)}/features`, input),
+  updateFeature: (key: string, featureKey: string, version: number, input: UpdateFeatureInput) => call<FeatureView>('PATCH', `${p(key)}/features/${featureKey}`, input, version),
+  variants: (key: string) => call<VariantView[]>('GET', `${p(key)}/variants`),
+  createVariant: (key: string, input: CreateVariantInput) => call<VariantView>('POST', `${p(key)}/variants`, input),
+  updateVariant: (key: string, id: string, version: number, input: UpdateVariantInput) => call<VariantView>('PATCH', `${p(key)}/variants/${id}`, input, version),
+  deleteVariant: (key: string, id: string, reason: string) => call<{ ok: true }>('DELETE', `${p(key)}/variants/${id}`, { reason }),
+  variantTree: (key: string, docId: string, variantId: string) => call<DocumentTreeView & { variant: VariantView; excluded: number }>('GET', `${p(key)}/documents/${docId}/variant-tree?variant=${variantId}`),
+  branchDocument: (key: string, docId: string, input: BranchDocumentInput) => call<DocumentView & { copied: number }>('POST', `${p(key)}/documents/${docId}/branch`, input),
+  branchStatus: (key: string, docId: string) => call<BranchStatusView>('GET', `${p(key)}/documents/${docId}/branch-status`),
+  syncBranch: (key: string, docId: string, keys: string[], reason?: string) => call<{ updated: string[]; skipped: { key: string; state: string }[] }>('POST', `${p(key)}/documents/${docId}/branch-sync`, { keys, reason }),
+  createVariantBaseline: (key: string, docId: string, input: { name: string; description?: string; variantId?: string }) => call<BaselineView>('POST', `${p(key)}/documents/${docId}/baselines`, input),
+
+  // Phase 4: ReqIF / Word / Excel
+  exportDocument: (key: string, docId: string, format: InterchangeFormat, variantId?: string, template?: Blob) =>
+    download(`${p(key)}/documents/${docId}/export?format=${format}${variantId ? `&variant=${variantId}` : ''}`, template ? { method: 'POST', body: template, headers: { 'Content-Type': 'application/octet-stream' } } : {}),
+  importFile: (key: string, file: File, q: Record<string, string | undefined>) => {
+    const s = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) s.set(k, v);
+    return upload<ImportReportView>(`${p(key)}/import?${s}`, file, file.name, [422]);
+  },
 };

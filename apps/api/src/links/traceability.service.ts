@@ -22,6 +22,7 @@ import { DATABASE, type Database, liveFirst } from '../db/database';
 import { notFound, unprocessable } from '../common/errors';
 import type { ProjectContext } from '../access/access.service';
 import { LinksService } from './links.service';
+import { TestRunsService } from '../verification/test-runs.service';
 
 interface WalkRow {
   artifact_id: string;
@@ -44,6 +45,7 @@ export class TraceabilityService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly links: LinksService,
+    private readonly testRuns: TestRunsService,
   ) {}
 
   // ------------------------------------------------------------------ impact analysis
@@ -182,8 +184,13 @@ export class TraceabilityService {
         .map((l) => ({ key: byId.get(l.source_id === id ? l.target_id : l.source_id)!.ref.key, linkId: l.id, linkType: l.type_key, isSuspect: l.is_suspect }))
         .sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }) || a.linkType.localeCompare(b.linkType));
 
-    // Leaf results, then roll up level by level from the bottom.
-    const leafResult = (attrs: Record<string, unknown>): 'Pass' | 'Fail' | 'Not Run' => {
+    // Leaf results, then roll up level by level from the bottom. Phase 4: the latest
+    // test-run result wins; the result attribute is the fallback for items never run.
+    const lastLevelIds = items.filter((i) => i.ref.itemType === chain[chain.length - 1]).map((i) => i.ref.id);
+    const runResults = await this.testRuns.latestResults(lastLevelIds);
+    const leafResult = (id: string, attrs: Record<string, unknown>): 'Pass' | 'Fail' | 'Not Run' => {
+      const run = runResults.get(id)?.row.result;
+      if (run) return run === 'Pass' || run === 'Fail' ? run : 'Not Run';
       const v = attrs[q.resultAttribute];
       return (VERIFICATION_RESULTS as readonly string[]).includes(v as string) ? (v as 'Pass' | 'Fail' | 'Not Run') : 'Not Run';
     };
@@ -200,7 +207,7 @@ export class TraceabilityService {
         if (li === chain.length - 1) reach.add(it.ref.id);
         else for (const d of downstream) for (const x of leaves.get(keyToId.get(d.key)!) ?? []) reach.add(x);
         leaves.set(it.ref.id, reach);
-        const results = [...reach].map((id) => leafResult(byId.get(id)!.attributes));
+        const results = [...reach].map((id) => leafResult(id, byId.get(id)!.attributes));
         const verification: RollupResult =
           results.length === 0 ? 'No tests' : results.includes('Fail') ? 'Fail' : results.includes('Not Run') ? 'Not Run' : 'Pass';
         draft[li]!.push({

@@ -19,6 +19,9 @@ import {
   type Snapshot,
   type SnapshotLink,
   type SnapshotRow,
+  applies,
+  completeSelection,
+  type FeatureKind,
 } from '@rm/domain';
 import { DATABASE, type Database, type Tx } from '../db/database';
 import { AuditService } from '../audit/audit.service';
@@ -39,6 +42,8 @@ interface CapturedNode {
   versionId: string;
   rank: string;
   contentHash: string;
+  /** Phase 4: the pinned version's applicability rule (live capture only). */
+  applicability?: string | null;
 }
 
 interface CapturedLink {
@@ -148,6 +153,9 @@ export class BaselinesService {
     snapshot_hash: string;
     created_at: Date;
     username: string;
+    variant_id: string | null;
+    variant_name: string | null;
+    variant_features: string[] | null;
   }): BaselineView {
     return {
       id: r.id,
@@ -161,6 +169,7 @@ export class BaselinesService {
       snapshotHash: r.snapshot_hash.trim(),
       createdAt: r.created_at.toISOString(),
       createdBy: r.username,
+      variant: r.variant_id ? { id: r.variant_id, name: r.variant_name!, features: r.variant_features ?? [] } : null,
     };
   }
 
@@ -188,7 +197,7 @@ export class BaselinesService {
   private async captureLive(db: Tx | Database, documentId: string): Promise<{ nodes: CapturedNode[]; links: CapturedLink[] }> {
     const r = await sql<{ snap: { nodes: CapturedNode[]; links: CapturedLink[] } }>`
       WITH n AS (
-        SELECT n.id, n.parent_node_id, n.artifact_id, n.rank, a.current_version_id, v.content_hash
+        SELECT n.id, n.parent_node_id, n.artifact_id, n.rank, a.current_version_id, v.content_hash, v.applicability
           FROM document_nodes n
           JOIN artifacts a ON a.id = n.artifact_id
           JOIN artifact_versions v ON v.id = a.current_version_id
@@ -197,7 +206,7 @@ export class BaselinesService {
       SELECT json_build_object(
         'nodes', (SELECT coalesce(json_agg(json_build_object(
                     'nodeId', n.id, 'parentNodeId', n.parent_node_id, 'artifactId', n.artifact_id,
-                    'versionId', n.current_version_id, 'rank', n.rank, 'contentHash', n.content_hash)), '[]'::json) FROM n),
+                    'versionId', n.current_version_id, 'rank', n.rank, 'contentHash', n.content_hash, 'applicability', n.applicability)), '[]'::json) FROM n),
         'links', (SELECT coalesce(json_agg(json_build_object(
                     'linkId', l.id, 'linkTypeId', l.link_type_id, 'sourceId', l.source_id, 'targetId', l.target_id,
                     'sourceVersionId', sa.current_version_id, 'targetVersionId', ta.current_version_id, 'isSuspect', l.is_suspect)), '[]'::json)
@@ -226,6 +235,24 @@ export class BaselinesService {
       const dup = await trx.selectFrom('baselines').select('id').where('document_id', '=', documentId).where('name', '=', input.name).executeTakeFirst();
       if (dup) throw conflict(`this document already has a baseline named "${input.name}"`);
       const cap = await this.captureLive(trx, documentId);
+      let variant: { id: string; name: string; features: string[] } | null = null;
+      if (input.variantId) {
+        if (!UUID_RE.test(input.variantId)) throw notFound(`variant ${input.variantId}`);
+        const v = await trx.selectFrom('variants').select(['id', 'name', 'features']).where('id', '=', input.variantId).where('project_id', '=', ctx.projectId).where('deleted_at', 'is', null).executeTakeFirst();
+        if (!v) throw notFound(`variant ${input.variantId}`);
+        const model = await trx.selectFrom('features').select(['id', 'key', 'parent_id', 'kind', 'retired']).where('project_id', '=', ctx.projectId).execute();
+        const keyOf = new Map(model.map((f) => [f.id, f.key]));
+        variant = { id: v.id, name: v.name, features: completeSelection(model.map((f) => ({ key: f.key, parentKey: f.parent_id ? keyOf.get(f.parent_id)! : null, kind: f.kind as FeatureKind, retired: f.retired })), v.features) };
+        // Keep the items the variant includes; leaving out a heading leaves out its section.
+        const selected = new Set(variant.features);
+        const kept = new Set<string>();
+        for (const n of order(cap.nodes)) {
+          if ((n.parentNodeId === null || kept.has(n.parentNodeId)) && applies(n.applicability, selected)) kept.add(n.nodeId);
+        }
+        const keptArtifacts = new Set(cap.nodes.filter((n) => kept.has(n.nodeId)).map((n) => n.artifactId));
+        cap.nodes = cap.nodes.filter((n) => kept.has(n.nodeId));
+        cap.links = cap.links.filter((l) => keptArtifacts.has(l.sourceId) || keptArtifacts.has(l.targetId));
+      }
       const nodes = order(cap.nodes);
       const hash = snapshotHash(documentId, nodes, cap.links);
       const b = await trx
@@ -241,6 +268,9 @@ export class BaselinesService {
           link_count: cap.links.length,
           snapshot_hash: hash,
           created_by: ctx.actorId,
+          variant_id: variant?.id ?? null,
+          variant_name: variant?.name ?? null,
+          variant_features: variant?.features ?? null,
         })
         .returning(['id'])
         .executeTakeFirstOrThrow();
@@ -285,7 +315,7 @@ export class BaselinesService {
         action: 'baseline.created',
         entityType: 'baseline',
         entityId: b.id,
-        after: { documentId, documentTitle: d.title, name: input.name, documentVersion: d.version_number, nodes: nodes.length, links: cap.links.length, snapshotHash: hash },
+        after: { documentId, documentTitle: d.title, name: input.name, documentVersion: d.version_number, nodes: nodes.length, links: cap.links.length, snapshotHash: hash, variant: variant ? { name: variant.name, features: variant.features } : null },
       });
       return b.id;
     });
@@ -364,6 +394,7 @@ export class BaselinesService {
           changeReason: v.change_reason,
           createdAt: v.created_at.toISOString(),
           createdBy: { id: v.created_by, username: v.username, displayName: v.display_name, email: v.email },
+          applicability: v.applicability,
         },
       ]),
     );

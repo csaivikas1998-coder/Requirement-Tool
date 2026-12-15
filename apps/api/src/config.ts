@@ -11,6 +11,10 @@ const EnvSchema = z.object({
   OIDC_JWKS_URL: z.string().url().optional(),
   DEV_JWT_SECRET: z.string().min(16).default('dev-only-secret-change-me-please'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  /** Absolute base URL of the API as others reach it (OSLC and webhook links). Defaults to the request's host. */
+  PUBLIC_BASE_URL: z.string().url().optional(),
+  /** How often outgoing webhooks are delivered from the audit log, in ms. 0 turns delivery off. */
+  WEBHOOK_POLL_MS: z.coerce.number().int().min(0).default(2000),
 });
 export type AppConfig = z.infer<typeof EnvSchema>;
 

@@ -33,6 +33,16 @@ export const PERMISSIONS = [
   'evidence.create',
   'evidence.delete',
   'view.manage_project', // create/edit/delete project-visibility (shared) saved views
+  // Phase 4: interoperability, variants & V&V
+  'test_run.create', // open a test run
+  'test_run.record', // record results in an open run (manually or from CI)
+  'test_run.close', // close a run; its results become final
+  'interchange.import', // import ReqIF / Word / Excel into a document
+  'external_ref.create', // link a commit, PR, build or ticket to an item
+  'external_ref.delete',
+  'integration.manage', // API tokens, webhooks, Git hook settings
+  'variant.manage', // feature model, variants, applicability rules
+  'document.branch', // branch a document into a copy with provenance
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -59,6 +69,14 @@ const MATRIX: Record<Role, ReadonlySet<Permission>> = {
     'evidence.create',
     'evidence.delete',
     'view.manage_project',
+    'test_run.create',
+    'test_run.record',
+    'test_run.close',
+    'interchange.import',
+    'external_ref.create',
+    'external_ref.delete',
+    'variant.manage',
+    'document.branch',
   ]),
   reviewer: new Set<Permission>(['project.read', 'audit.read', 'comment.create', 'comment.resolve', 'review.respond', 'signature.create']),
   viewer: new Set<Permission>(['project.read', 'audit.read']),

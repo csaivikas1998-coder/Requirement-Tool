@@ -56,6 +56,8 @@ export const CreateArtifactSchema = z
     status: z.string().optional(),
     priority: PrioritySchema.nullable().optional(),
     attributes: z.record(z.unknown()).optional(),
+    /** Phase 4 variants: rule over feature keys, e.g. "ACC AND NOT Trailer". Empty/null = every variant. */
+    applicability: z.string().max(1000).nullable().optional(),
   })
   .strict();
 export type CreateArtifactInput = z.infer<typeof CreateArtifactSchema>;
@@ -72,6 +74,7 @@ export const UpdateArtifactSchema = z
     status: z.string().optional(),
     priority: PrioritySchema.nullable().optional(),
     attributes: z.record(z.unknown()).optional(),
+    applicability: z.string().max(1000).nullable().optional(),
     reason: ReasonSchema.optional(),
     signature: SignatureRequestSchema.optional(),
   })
@@ -99,6 +102,7 @@ export const BatchUpdateArtifactsSchema = z
                 status: z.string().optional(),
                 priority: PrioritySchema.nullable().optional(),
                 attributes: z.record(z.unknown()).optional(),
+                applicability: z.string().max(1000).nullable().optional(),
               })
               .strict()
               .refine((v) => Object.keys(v).length > 0, 'nothing to update'),

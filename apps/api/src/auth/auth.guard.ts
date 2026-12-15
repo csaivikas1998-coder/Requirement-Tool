@@ -4,6 +4,8 @@ import type { Request } from 'express';
 import { DATABASE, type Database } from '../db/database';
 import { unauthorized } from '../common/errors';
 import { TOKEN_VERIFIER, type TokenVerifier, type VerifiedIdentity } from './token-verifier';
+import { API_TOKEN_PREFIX } from '@rm/domain';
+import { ApiTokensService } from '../integrations/api-tokens.service';
 
 export interface CurrentUser {
   id: string;
@@ -31,6 +33,7 @@ export class AuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
     @Inject(DATABASE) private readonly db: Database,
+    private readonly apiTokens: ApiTokensService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -38,6 +41,13 @@ export class AuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request & { user?: CurrentUser }>();
     const header = req.headers.authorization;
     if (!header?.startsWith('Bearer ')) throw unauthorized();
+    // Phase 4: project API tokens (CI, scripts) act as their own service user.
+    if (header.startsWith(`Bearer ${API_TOKEN_PREFIX}`)) {
+      const user = await this.apiTokens.authenticate(header.slice(7));
+      if (!user) throw unauthorized('invalid, expired or revoked API token');
+      req.user = user;
+      return true;
+    }
     let identity: VerifiedIdentity;
     try {
       identity = await this.verifier.verify(header.slice(7));
