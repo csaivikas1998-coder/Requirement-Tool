@@ -120,7 +120,7 @@ table.grid tr.clickable { cursor: pointer; }
 
 .panel { width: 420px; flex-shrink: 0; border-left: 1px solid var(--border); background: var(--panel); padding: 14px 18px; overflow-y: auto; max-height: calc(100vh - 42px); position: sticky; top: 0; }
 .panel-head { display: flex; align-items: center; }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 10px 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin: 10px 0; }
 .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; }
 .tabs button.active { border-bottom-color: var(--accent); color: var(--accent); }
 .props { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; margin: 0; }
@@ -289,3 +289,22 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .sidebar-resizer:focus { outline: none; }
 body.resizing-sidebar { cursor: col-resize; user-select: none; }
 .sidebar { min-width: 0; overflow-wrap: anywhere; }
+
+/* Phase 4 */
+.dialog.wide { width: 720px; max-height: calc(100vh - 64px); overflow: auto; }
+.dialog label.field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); margin: 8px 0; }
+.dialog label.field > input, .dialog label.field > select, .dialog label.field > textarea { font-size: 14px; color: var(--text); }
+.result-Pass { color: var(--ok); font-weight: 600; }
+.result-Fail { color: var(--danger); font-weight: 600; }
+.result-Blocked { color: #b26b00; font-weight: 600; }
+.result-Not-Run, .result-No-tests { color: var(--muted); }
+.totals { display: flex; gap: 12px; font-size: 13px; }
+.secret { font-family: ui-monospace, Menlo, Consolas, monospace; background: var(--warn-bg); padding: 6px 8px; border-radius: 4px; word-break: break-all; user-select: all; }
+.feature-tree { list-style: none; padding-left: 18px; margin: 2px 0; }
+.feature-tree > li { margin: 3px 0; }
+.applic { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; background: var(--accent-soft); border-radius: 3px; padding: 1px 5px; }
+.state-same { color: var(--muted); }
+.state-origin_changed { color: var(--accent); font-weight: 600; }
+.state-branch_changed { color: #6b4fa0; }
+.state-both_changed, .state-origin_deleted { color: var(--danger); font-weight: 600; }
+.variant-bar { display: flex; gap: 8px; align-items: center; margin: 0 0 10px; font-size: 13px; }

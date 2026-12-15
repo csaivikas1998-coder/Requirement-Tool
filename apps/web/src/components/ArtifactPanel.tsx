@@ -8,6 +8,7 @@ import { ImpactTab, LinksTab, useTraceRefresh } from './Traceability';
 import { CommentsPanel } from './Comments';
 import { EvidencePanel } from './Evidence';
 import { SignButton, SignatureList } from './Sign';
+import { ApplicabilityField, CodeTab, VerificationTab } from './Phase4Panels';
 
 /** Side panel: one artifact's current state, attributes, where it is used, full version history and audit trail. */
 export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; artifactKey: string }) {
@@ -19,7 +20,7 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
   const artifact = useQuery({ queryKey: ['artifact', P, artifactKey], queryFn: () => api.artifact(P, artifactKey) });
   const versions = useQuery({ queryKey: ['versions', P, artifactKey, artifact.data?.versionNumber], queryFn: () => api.versions(P, artifactKey), enabled: !!artifact.data });
   const audit = useQuery({ queryKey: ['audit', P, 'artifact', artifactKey, artifact.data?.versionNumber], queryFn: () => api.audit(P, { entityType: 'artifact', entityId: artifactKey }), enabled: !!artifact.data });
-  const TABS = ['details', 'links', 'impact', 'history', 'audit', 'comments', 'evidence'] as const;
+  const TABS = ['details', 'links', 'impact', 'verification', 'code', 'history', 'audit', 'comments', 'evidence'] as const;
   const [tab, setTab] = useState<(typeof TABS)[number]>('details');
   useEffect(() => {
     if ((TABS as readonly string[]).includes(urlTab ?? '')) setTab(urlTab as (typeof TABS)[number]);
@@ -83,6 +84,10 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                   </>
                 ) : t === 'impact' ? (
                   'Impact'
+                ) : t === 'verification' ? (
+                  'Tests'
+                ) : t === 'code' ? (
+                  'Code & CI'
                 ) : t === 'history' ? (
                   `History (${a.versionNumber})`
                 ) : t === 'audit' ? (
@@ -106,6 +111,10 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                 </dd>
                 <dt>Priority</dt>
                 <dd>{a.priority ?? '—'}</dd>
+                <dt title="Which product variants include this item">Variants</dt>
+                <dd>
+                  <ApplicabilityField key={`${a.key}-${a.versionNumber}`} project={project} artifact={a} />
+                </dd>
                 <dt>Version</dt>
                 <dd>
                   v{a.versionNumber} by {a.createdBy.username}, {new Date(a.createdAt).toLocaleString()}
@@ -165,6 +174,8 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
           )}
           {tab === 'links' && <LinksTab project={project} artifactKey={artifactKey} />}
           {tab === 'impact' && <ImpactTab project={project} artifactKey={artifactKey} />}
+          {tab === 'verification' && <VerificationTab project={project} artifactKey={artifactKey} />}
+          {tab === 'code' && <CodeTab project={project} artifactKey={artifactKey} />}
           {tab === 'history' && (
             <ol className="history">
               {versions.data?.map((v) => (

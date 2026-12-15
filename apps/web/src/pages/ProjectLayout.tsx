@@ -13,6 +13,10 @@ import { TraceabilityPage } from './TraceabilityPage';
 import { BaselinesPage, BaselineViewPage, ComparePage } from './BaselinesPage';
 import { CompliancePage } from './CompliancePage';
 import { SettingsPage } from './SettingsPage';
+import { TestRunPage, TestRunsPage } from './TestRunsPage';
+import { VariantsPage } from './VariantsPage';
+import { IntegrationsPage } from './IntegrationsPage';
+import { ImportDialog } from '../components/Interchange';
 
 export function ProjectLayout() {
   const { projectKey = '' } = useParams();
@@ -40,6 +44,10 @@ export function ProjectLayout() {
           <Route path="audit" element={<AuditPage project={project.data} />} />
           <Route path="compliance" element={<CompliancePage project={project.data} />} />
           <Route path="settings" element={<SettingsPage project={project.data} />} />
+          <Route path="test-runs" element={<TestRunsPage project={project.data} />} />
+          <Route path="test-runs/:runId" element={<TestRunPage project={project.data} />} />
+          <Route path="variants" element={<VariantsPage project={project.data} />} />
+          <Route path="integrations" element={<IntegrationsPage project={project.data} />} />
         </Routes>
       </section>
       {selected && <ArtifactPanel project={project.data} artifactKey={selected} />}
@@ -124,6 +132,7 @@ function Sidebar({ project }: { project: ProjectView }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
+  const [importing, setImporting] = useState(false);
   const canCreate = project.myPermissions.includes('document.create');
   const create = useMutation({
     mutationFn: () => api.createDocument(project.key, { title }),
@@ -162,6 +171,12 @@ function Sidebar({ project }: { project: ProjectView }) {
           <button disabled={!title.trim()}>Add</button>
         </form>
       )}
+      {project.myPermissions.includes('interchange.import') && (
+        <button className="link small" onClick={() => setImporting(true)} title="Make a document from a ReqIF, Word or Excel file">
+          Import from ReqIF, Word or Excel…
+        </button>
+      )}
+      {importing && <ImportDialog project={project} onClose={() => setImporting(false)} />}
       <h3>Project</h3>
       <ul className="nav">
         <li>
@@ -171,6 +186,12 @@ function Sidebar({ project }: { project: ProjectView }) {
         </li>
         <li>
           <NavLink to={`${base}/traceability`}>Traceability</NavLink>
+        </li>
+        <li>
+          <NavLink to={`${base}/test-runs`}>Test runs</NavLink>
+        </li>
+        <li>
+          <NavLink to={`${base}/variants`}>Features &amp; variants</NavLink>
         </li>
         <li>
           <NavLink to={`${base}/types`}>Item types</NavLink>
@@ -187,6 +208,11 @@ function Sidebar({ project }: { project: ProjectView }) {
         {project.myPermissions.includes('project.manage') && (
           <li>
             <NavLink to={`${base}/settings`}>Settings</NavLink>
+          </li>
+        )}
+        {project.myPermissions.includes('integration.manage') && (
+          <li>
+            <NavLink to={`${base}/integrations`}>Integrations</NavLink>
           </li>
         )}
       </ul>
