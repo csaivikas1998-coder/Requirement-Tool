@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentRowView } from '@rm/domain';
-import { coerce, describeSkipped, fillValue, parseClipboard, planWrites, attrEditor, type CellEditor, type Column } from './gridCells';
+import { coerce, describeSkipped, fillValue, parseClipboard, planWrites, attrEditor, sortRows, type CellEditor, type Column } from './gridCells';
+import { priorityRank } from './Priority';
 
 const row = (key: string, attrs: Record<string, unknown> = {}, extra: Partial<DocumentRowView['artifact']> = {}): DocumentRowView =>
   ({
@@ -85,5 +86,37 @@ describe('item picker search', async () => {
     expect(matchesSearch(a, 'vehicle driver')).toBe(true);
     expect(matchesSearch(a, 'brake')).toBe(false);
     expect(matchesSearch(a, '')).toBe(true);
+  });
+});
+
+describe('priority sorting and pasting', () => {
+  const prio = (key: string, priority: string | null, itemType = 'SystemReq') =>
+    row(key, {}, { priority, itemType } as Partial<DocumentRowView['artifact']>);
+  const col: Column = {
+    id: 'priority',
+    label: 'Priority',
+    value: (r) => r.artifact.priority,
+    sortValue: (r) => (r.artifact.priority ? priorityRank(r.artifact.priority) : null),
+    editor: () => ({ kind: 'select', options: ['low', 'medium', 'high', 'critical'], allowEmpty: true, toPatch: (v) => ({ priority: v as never }) }),
+  };
+  const rows = [prio('H1', null, 'Heading'), prio('A', 'low'), prio('B', null), prio('C', 'high'), prio('D', 'medium'), prio('E', 'high'), prio('F', 'critical')];
+  const keys = (rs: DocumentRowView[]) => rs.map((r) => r.artifact.key);
+
+  it('sorts highest first, None last either way, ties in outline order, headings left out', () => {
+    expect(keys(sortRows(rows, col, 'asc', ctx.isHeading))).toEqual(['F', 'C', 'E', 'D', 'A', 'B']);
+    expect(keys(sortRows(rows, col, 'desc', ctx.isHeading))).toEqual(['A', 'D', 'C', 'E', 'F', 'B']);
+  });
+
+  it('sorts other columns by their value, numbers naturally', () => {
+    const title: Column = { id: 'outline', label: '#', value: (r) => r.outline };
+    const out = [row('X', {}, {}), row('Y', {}, {}), row('Z', {}, {})].map((r, i) => ({ ...r, outline: ['1.10', '1.2', '1.9'][i]! }));
+    expect(sortRows(out, title, 'asc', () => false).map((r) => r.outline)).toEqual(['1.2', '1.9', '1.10']);
+  });
+
+  it('accepts pasted labels like "High", and an empty cell as None', () => {
+    const ed = col.editor!(rows[1]!)!;
+    expect(coerce(ed, 'High')).toEqual({ ok: true, value: 'high' });
+    expect(coerce(ed, '')).toEqual({ ok: true, value: null });
+    expect(coerce(ed, 'Urgent')).toEqual({ ok: false });
   });
 });

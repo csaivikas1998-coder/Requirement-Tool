@@ -9,7 +9,7 @@ export type CellEditor =
   | { kind: 'text'; toPatch: (v: string) => UpdateArtifactInput }
   | { kind: 'number'; integer: boolean; toPatch: (v: number | null) => UpdateArtifactInput }
   | { kind: 'date'; toPatch: (v: string | null) => UpdateArtifactInput }
-  | { kind: 'select'; options: string[]; allowEmpty: boolean; toPatch: (v: string | null) => UpdateArtifactInput }
+  | { kind: 'select'; options: string[]; allowEmpty: boolean; optionLabel?: (o: string) => string; toPatch: (v: string | null) => UpdateArtifactInput }
   | { kind: 'boolean'; toPatch: (v: boolean | null) => UpdateArtifactInput }
   | { kind: 'multi'; options: string[]; toPatch: (v: string[] | null) => UpdateArtifactInput };
 
@@ -23,6 +23,11 @@ export interface Column {
   editor?: (r: DocumentRowView) => CellEditor | null;
   /** Shown (and editable) on heading rows. Everything else is blank and read-only there. */
   onHeadings?: boolean;
+  /** What the column sorts by, when not its displayed value (e.g. a rank). Blank (null) sorts last. */
+  sortValue?: (r: DocumentRowView) => unknown;
+  /** A fixed list to filter by (a dropdown) instead of free text; matched exactly against `filterValue`. */
+  filterOptions?: { value: string; label: string }[];
+  filterValue?: (r: DocumentRowView) => string;
 }
 
 export function display(v: unknown): string {
@@ -188,4 +193,26 @@ export function parseClipboard(text: string): string[][] {
 export function fillValue<T>(source: T[], offset: number): T {
   const n = source.length;
   return source[((offset % n) + n) % n]!;
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * Rows ordered by one column. Section headings are left out (a sorted list has
+ * no sections), blanks go last either way, and ties keep outline order.
+ */
+export function sortRows(rows: DocumentRowView[], col: Column, dir: 'asc' | 'desc', isHeading: (r: DocumentRowView) => boolean): DocumentRowView[] {
+  const key = (r: DocumentRowView) => (col.sortValue ? col.sortValue(r) : col.value(r));
+  const blank = (v: unknown) => v === null || v === undefined || v === '';
+  const sign = dir === 'asc' ? 1 : -1;
+  return rows
+    .map((r, i) => ({ r, i, k: key(r) }))
+    .filter(({ r }) => !isHeading(r))
+    .sort((a, b) => {
+      if (blank(a.k) !== blank(b.k)) return blank(a.k) ? 1 : -1;
+      if (blank(a.k)) return a.i - b.i;
+      const c = typeof a.k === 'number' && typeof b.k === 'number' ? a.k - b.k : collator.compare(display(a.k), display(b.k));
+      return c ? c * sign : a.i - b.i;
+    })
+    .map(({ r }) => r);
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BatchUpdateArtifactsInput, DocumentRowView, ItemTypeView, Placement, ProjectView, RichTextDoc, UpdateArtifactInput } from '@rm/domain';
+import type { BatchUpdateArtifactsInput, DocumentRowView, ItemTypeView, Placement, Priority, ProjectView, RichTextDoc, UpdateArtifactInput } from '@rm/domain';
 import { api } from './api';
 import { toast } from './components/Toast';
 import { useUndoRedo } from './useUndoRedo';
@@ -44,8 +44,8 @@ export function useDocument(project: ProjectView, docId: string) {
   });
 
   const addNode = useMutation({
-    mutationFn: ({ placement, itemType, title, content, artifactKey }: { placement: Placement; itemType?: string; title?: string; content?: RichTextDoc; artifactKey?: string }) =>
-      api.addNode(P, docId, docVersionRef.current, placement, itemType ? { itemType, title: title ?? 'New item', content } : undefined, artifactKey),
+    mutationFn: ({ placement, itemType, title, content, priority, artifactKey }: { placement: Placement; itemType?: string; title?: string; content?: RichTextDoc; priority?: Priority | null; artifactKey?: string }) =>
+      api.addNode(P, docId, docVersionRef.current, placement, itemType ? { itemType, title: title ?? 'New item', content, priority: priority ?? undefined } : undefined, artifactKey),
     onSettled: () => {
       void refresh();
       // The next free ID per type is shown in the add form.

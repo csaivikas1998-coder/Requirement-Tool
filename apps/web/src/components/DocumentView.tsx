@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EMPTY_DOC, richTextToPlain, type DocumentRowView, type Placement, type RichTextDoc } from '@rm/domain';
+import { EMPTY_DOC, richTextToPlain, type DocumentRowView, type Placement, type Priority, type RichTextDoc } from '@rm/domain';
 import type { DocumentState } from '../useDocument';
 import { RichTextEditor, RichTextView } from './RichText';
+import { PriorityBadge, PrioritySelect } from './Priority';
 
 /** LiveDoc-style continuous view: headings, prose and requirement blocks in outline order. */
 export function DocumentView({ state }: { state: DocumentState }) {
@@ -80,7 +81,7 @@ function Block({ state, row, onEdit, onAdd }: { state: DocumentState; row: Docum
             </button>
           )}
           {row.usageCount > 1 && <span className="badge" title="This artifact is reused in other documents">reused ×{row.usageCount}</span>}
-          {a.priority && <span className={`badge prio-${a.priority}`}>{a.priority}</span>}
+          <PriorityBadge value={a.priority} />
           <span className="badge status">{a.status}</span>
           {a.locked && <span className="badge" title="Locked status: only admins can edit">🔒</span>}
         </div>
@@ -197,10 +198,12 @@ function EditBlock({ state, row, onClose }: { state: DocumentState; row: Documen
   const [title, setTitle] = useState(a.title);
   const [content, setContent] = useState<RichTextDoc>(a.content);
   const [status, setStatus] = useState(a.status);
+  const [priority, setPriority] = useState<Priority | null>(a.priority ?? null);
   const [reason, setReason] = useState('');
+  const isHeading = type?.definition.presentation === 'heading';
   const save = () => {
     void state
-      .updateArtifactWithUndo(row, { title, content, status, reason: reason.trim() || undefined }, `Edit ${a.key}`)
+      .updateArtifactWithUndo(row, { title, content, status, ...(isHeading ? {} : { priority }), reason: reason.trim() || undefined }, `Edit ${a.key}`)
       .then(onClose)
       .catch(() => undefined);
   };
@@ -218,8 +221,9 @@ function EditBlock({ state, row, onClose }: { state: DocumentState; row: Documen
             ))}
           </select>
         )}
+        {!isHeading && <PrioritySelect value={priority} onChange={setPriority} />}
       </div>
-      {type?.definition.presentation !== 'heading' && <RichTextEditor value={content} onChange={setContent} autoFocus />}
+      {!isHeading && <RichTextEditor value={content} onChange={setContent} autoFocus />}
       <div className="row">
         <input className="grow" placeholder="Change reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
         <button className="primary" onClick={save} disabled={!title.trim() || state.updateArtifact.isPending}>
@@ -250,6 +254,7 @@ function AddItem({
   const [title, setTitle] = useState('');
   const [reuseKey, setReuseKey] = useState('');
   const [content, setContent] = useState<RichTextDoc>(EMPTY_DOC);
+  const [priority, setPriority] = useState<Priority | null>(null);
   // Headings are just a title; every other type gets its statement written in the same step.
   const wantsText = state.typesByKey.get(itemType)?.definition.presentation !== 'heading';
   const nextKey = state.typesByKey.get(itemType)?.nextKey;
@@ -263,7 +268,7 @@ function AddItem({
         e.preventDefault();
         state.addNode.mutate(
           mode === 'new'
-            ? { placement, itemType, title: title.trim(), content: wantsText && richTextToPlain(content) ? content : undefined }
+            ? { placement, itemType, title: title.trim(), content: wantsText && richTextToPlain(content) ? content : undefined, priority: wantsText ? priority : null }
             : { placement, artifactKey: reuseKey.trim().toUpperCase() },
           { onSuccess: onDone },
         );
@@ -284,6 +289,7 @@ function AddItem({
               ))}
             </select>
             <input autoFocus className="grow" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+            {wantsText && <PrioritySelect value={priority} onChange={setPriority} />}
           </>
         ) : (
           <input autoFocus className="grow" placeholder="Artifact key, e.g. SYS-0042" value={reuseKey} onChange={(e) => setReuseKey(e.target.value)} />
