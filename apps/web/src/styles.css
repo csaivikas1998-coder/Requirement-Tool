@@ -46,7 +46,22 @@ label:has(input[type='checkbox']) { flex-direction: row; align-items: center; }
 .key { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
 .badge { font-size: 11px; border: 1px solid var(--border); border-radius: 10px; padding: 0 7px; color: var(--muted); white-space: nowrap; }
 .badge.status { color: var(--text); }
-.prio-high, .prio-critical { color: var(--danger) !important; border-color: var(--danger) !important; }
+.badge.prio { font-weight: 600; }
+.badge.prio-critical { color: #fff; background: #912018; border-color: #912018; }
+.badge.prio-high { color: #b42318; background: #fef3f2; border-color: #f4a19a; }
+.badge.prio-medium { color: #b54708; background: #fffaeb; border-color: #f3c36b; }
+.badge.prio-low { color: #175cd3; background: #eff4ff; border-color: #9db8f2; }
+.badge.prio-none { color: var(--muted); background: none; border-style: dashed; font-weight: 400; }
+.prio-picker { position: relative; display: inline-block; }
+.prio-picker > button.badge { cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; padding: 0 7px; }
+.prio-picker > button.badge.prio-none { font-weight: 400; }
+.prio-menu { position: fixed; z-index: 50; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); min-width: 96px; }
+.prio-menu button { border: none; background: none; text-align: left; padding: 3px 6px; border-radius: 4px; }
+.prio-menu button:hover, .prio-menu button.current { background: var(--accent-soft); }
+label.prio-select { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+table.grid th .th-sort { border: none; background: none; padding: 0; font: inherit; font-weight: inherit; color: inherit; cursor: pointer; text-align: left; }
+table.grid th .th-sort .sort-arrow { color: var(--accent); margin-left: 3px; }
+table.grid td.col-priority { overflow: visible; }
 
 .app { display: flex; flex-direction: column; min-height: 100vh; }
 .topbar { display: flex; align-items: center; gap: 14px; padding: 8px 18px; background: #1d2330; color: #fff; }

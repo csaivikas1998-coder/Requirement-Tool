@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { ItemTypeDefinition, ProjectView, SignatureMeaning } from '@rm/domain';
 import { api, ApiError } from '../api';
 import { RichTextView } from './RichText';
+import { PriorityBadge } from './Priority';
 import { ImpactTab, LinksTab, useTraceRefresh } from './Traceability';
 import { CommentsPanel } from './Comments';
 import { EvidencePanel } from './Evidence';
@@ -110,7 +111,9 @@ export function ArtifactPanel({ project, artifactKey }: { project: ProjectView; 
                   {a.status} {a.locked && '🔒'}
                 </dd>
                 <dt>Priority</dt>
-                <dd>{a.priority ?? '—'}</dd>
+                <dd>
+                  <PriorityBadge value={a.priority} showNone />
+                </dd>
                 <dt title="Which product variants include this item">Variants</dt>
                 <dd>
                   <ApplicabilityField key={`${a.key}-${a.versionNumber}`} project={project} artifact={a} />

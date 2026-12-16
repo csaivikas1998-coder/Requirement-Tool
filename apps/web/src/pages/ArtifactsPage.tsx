@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EMPTY_DOC, richTextToPlain, type ArtifactView, type ProjectView, type RichTextDoc } from '@rm/domain';
+import { EMPTY_DOC, richTextToPlain, type ArtifactView, type Priority, type ProjectView, type RichTextDoc } from '@rm/domain';
 import { RichTextEditor } from '../components/RichText';
 import { api } from '../api';
 import { Th, useColumnWidths } from '../components/ResizableColumns';
+import { PriorityBadge, PrioritySelect } from '../components/Priority';
 
 export function ArtifactsPage({ project }: { project: ProjectView }) {
   const P = project.key;
@@ -21,12 +22,14 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
   const [newType, setNewType] = useState('SystemReq');
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState<RichTextDoc>(EMPTY_DOC);
+  const [newPriority, setNewPriority] = useState<Priority | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   const create = useMutation({
-    mutationFn: () => api.createArtifact(P, { itemType: newType, title: newTitle, content: richTextToPlain(newContent) ? newContent : undefined }),
+    mutationFn: () => api.createArtifact(P, { itemType: newType, title: newTitle, content: richTextToPlain(newContent) ? newContent : undefined, priority: newPriority ?? undefined }),
     onSuccess: (a) => {
       setNewTitle('');
       setNewContent(EMPTY_DOC);
+      setNewPriority(null);
       setEditorKey((k) => k + 1);
       void qc.invalidateQueries({ queryKey: ['artifacts', P] });
       void qc.invalidateQueries({ queryKey: ['itemTypes', P] });
@@ -72,6 +75,7 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
             <Th id="title" cols={cols}>Title</Th>
             <Th id="type" cols={cols} width={150}>Type</Th>
             <Th id="status" cols={cols} width={110}>Status</Th>
+            <Th id="priority" cols={cols} width={90}>Priority</Th>
             <Th id="ver" cols={cols} width={70}>Ver.</Th>
           </tr>
         </thead>
@@ -86,6 +90,9 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
               <td>{a.title}</td>
               <td>{a.itemType}</td>
               <td>{a.deletedAt ? 'deleted' : a.status}</td>
+              <td>
+                <PriorityBadge value={a.priority} />
+              </td>
               <td>{a.versionNumber}</td>
             </tr>
           ))}
@@ -110,6 +117,7 @@ export function ArtifactsPage({ project }: { project: ProjectView }) {
             ))}
           </select>
           <input className="grow" placeholder="Title" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+          <PrioritySelect value={newPriority} onChange={setNewPriority} />
           <button className="primary" disabled={!newTitle.trim()}>
             Create
           </button>
@@ -211,7 +219,7 @@ function SavedViewsBar({
             <input placeholder="View name" value={name} onChange={(e) => setName(e.target.value)} />
             <input
               className="grow"
-              placeholder='Query, e.g. status = "Draft" AND attr.priority = "High"'
+              placeholder='Query, e.g. status = "Draft" AND priority = "High"'
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />

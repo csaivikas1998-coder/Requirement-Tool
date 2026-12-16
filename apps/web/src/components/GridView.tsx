@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PRIORITIES, type AttributeDefinition, type BatchUpdateArtifactsInput, type DocumentRowView, type UpdateArtifactInput } from '@rm/domain';
+import { PRIORITIES, type AttributeDefinition, type BatchUpdateArtifactsInput, type DocumentRowView, type Priority, type UpdateArtifactInput } from '@rm/domain';
 import type { DocumentState } from '../useDocument';
 import { ApiError } from '../api';
 import { toast } from './Toast';
-import { attrEditor, describeSkipped, display, fillValue, parseClipboard, planWrites, type CellEditor, type CellWrite, type Column } from './gridCells';
+import { PriorityBadge, PriorityBadgeButton, priorityLabel, priorityRank } from './Priority';
+import { attrEditor, describeSkipped, display, fillValue, parseClipboard, planWrites, sortRows, type CellEditor, type CellWrite, type Column } from './gridCells';
 
 type BatchPatch = BatchUpdateArtifactsInput['items'][number]['patch'];
 
@@ -50,6 +51,8 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
   /** Column being resized: where the drag started and the width then. */
   const resizing = useRef<{ id: string; x: number; w: number } | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
+  /** Click a column heading to sort by it; a third click goes back to outline order. */
+  const [sort, setSort] = useState<{ col: string; dir: 'asc' | 'desc' } | null>(null);
   const [editing, setEditing] = useState<{ nodeId: string; col: string } | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [sel, setSel] = useState<Selection | null>(null);
@@ -95,7 +98,12 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
         label: 'Priority',
         width: 100,
         value: (r) => r.artifact.priority,
-        editor: () => ({ kind: 'select', options: [...PRIORITIES], allowEmpty: true, toPatch: (v) => ({ priority: (v as UpdateArtifactInput['priority']) ?? null }) }),
+        // Pasted or filled text matches the labels without regard to case ("High" -> high).
+        editor: () => ({ kind: 'select', options: [...PRIORITIES], allowEmpty: true, optionLabel: (o) => priorityLabel(o as Priority), toPatch: (v) => ({ priority: (v as UpdateArtifactInput['priority']) ?? null }) }),
+        // Highest first when ascending; None counts as blank, so it is always last.
+        sortValue: (r) => (r.artifact.priority ? priorityRank(r.artifact.priority) : null),
+        filterOptions: [...(['critical', 'high', 'medium', 'low'] as Priority[]).map((p) => ({ value: p, label: priorityLabel(p) })), { value: '__none', label: 'None' }],
+        filterValue: (r) => r.artifact.priority ?? '__none',
       },
       { id: 'links', label: 'Links', width: 70, value: (r) => r.links.outgoing + r.links.incoming || '', onHeadings: true },
       { id: 'suspect', label: 'Suspect', width: 80, value: (r) => (r.links.suspect ? `⚠ ${r.links.suspect}` : ''), onHeadings: true },
@@ -135,12 +143,18 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
   const lastPinned = pinnedShown[pinnedShown.length - 1]?.id;
 
   const activeFilters = Object.entries(filters).filter(([, v]) => v.trim());
-  const rows = state.rows.filter((r) =>
+  const filtered = state.rows.filter((r) =>
     activeFilters.every(([id, f]) => {
       const col = columns.find((c) => c.id === id);
-      return col ? display(col.value(r)).toLowerCase().includes(f.trim().toLowerCase()) : true;
+      if (!col) return true;
+      if (col.filterValue) return col.filterValue(r) === f;
+      return display(col.value(r)).toLowerCase().includes(f.trim().toLowerCase());
     }),
   );
+  const sortCol = sort ? columns.find((c) => c.id === sort.col) : undefined;
+  const rows = sortCol && sort ? sortRows(filtered, sortCol, sort.dir, isHeading) : filtered;
+  const cycleSort = (id: string) =>
+    setSort((cur) => (cur?.col !== id ? { col: id, dir: 'asc' } : cur.dir === 'asc' ? { col: id, dir: 'desc' } : null));
 
   // Frozen columns stick at the measured widths of the frozen columns before them.
   useLayoutEffect(() => {
@@ -408,6 +422,16 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
             </button>
           </span>
         )}
+        {sortCol && sort && (
+          <span className="muted small">
+            Sorted by {sortCol.label}{' '}
+            {sortCol.id === 'priority' ? (sort.dir === 'asc' ? '(highest first)' : '(lowest first)') : sort.dir === 'asc' ? '▲' : '▼'}; section headings are hidden while
+            sorted.{' '}
+            <button className="link" onClick={() => setSort(null)}>
+              Back to outline order
+            </button>
+          </span>
+        )}
         {activeFilters.length > 0 && (
           <>
             <span className="muted small">
@@ -467,7 +491,14 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                   style={{ ...widthStyle(c), ...pinStyle(c) }}
                   className={pinClass(c)}
                 >
-                  <span className="th-label">{c.label}</span>
+                  <button
+                    className="th-label th-sort"
+                    title={sort?.col === c.id ? (sort.dir === 'asc' ? 'Sorted ascending; click to sort descending' : 'Sorted descending; click for outline order') : `Sort by ${c.label}`}
+                    onClick={() => cycleSort(c.id)}
+                  >
+                    {c.label}
+                    {sort?.col === c.id && <span className="sort-arrow">{sort.dir === 'asc' ? '▲' : '▼'}</span>}
+                  </button>
                   <button
                     className={`pin ${pinned.includes(c.id) ? 'on' : ''}`}
                     title={pinned.includes(c.id) ? 'Unfreeze this column' : 'Freeze this column: keep it visible while scrolling right'}
@@ -488,7 +519,18 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
             <tr className="filters">
               {shown.map((c) => (
                 <th key={c.id} style={pinStyle(c)} className={pinClass(c)}>
-                  <input placeholder="Filter" value={filters[c.id] ?? ''} onChange={(e) => setFilters({ ...filters, [c.id]: e.target.value })} />
+                  {c.filterOptions ? (
+                    <select aria-label={`Filter ${c.label}`} value={filters[c.id] ?? ''} onChange={(e) => setFilters({ ...filters, [c.id]: e.target.value })}>
+                      <option value="">All</option>
+                      {c.filterOptions.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input placeholder="Filter" value={filters[c.id] ?? ''} onChange={(e) => setFilters({ ...filters, [c.id]: e.target.value })} />
+                  )}
                 </th>
               ))}
             </tr>
@@ -519,7 +561,7 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                           inFill(i, c.id) ? 'fill-preview' : '',
                           pinClass(c),
                         ].join(' ')}
-                        style={{ ...(widths[c.id] ? { maxWidth: widths[c.id] } : {}), ...(c.id === 'title' ? { paddingLeft: 8 + r.depth * 18 } : {}), ...pinStyle(c) }}
+                        style={{ ...(widths[c.id] ? { maxWidth: widths[c.id] } : {}), ...(c.id === 'title' && !sortCol ? { paddingLeft: 8 + r.depth * 18 } : {}), ...pinStyle(c) }}
                         onMouseDown={(e) => {
                           if (e.button !== 0 || isEditing) return;
                           const t = e.target as HTMLElement;
@@ -559,7 +601,13 @@ export function GridView({ state, docId }: { state: DocumentState; docId: string
                               focusSink();
                             }}
                           />
-                        ) : blank ? null : c.id === 'key' ? (
+                        ) : blank ? null : c.id === 'priority' ? (
+                          ed ? (
+                            <PriorityBadgeButton value={r.artifact.priority} onChange={(p) => commit(r, { priority: p })} />
+                          ) : (
+                            <PriorityBadge value={r.artifact.priority} />
+                          )
+                        ) : c.id === 'key' ? (
                           <button className="key link" onClick={() => setParams({ view: 'grid', artifact: r.artifact.key })}>
                             {r.artifact.key}
                           </button>
@@ -623,10 +671,10 @@ function CellInput({ editor, value, onCommit, onCancel }: { editor: CellEditor; 
     const opts = editor.kind === 'boolean' ? ['true', 'false'] : editor.options;
     return (
       <select autoFocus value={cur} onChange={(e) => done(e.target.value)} onBlur={() => onCancel()} onKeyDown={keys}>
-        {(editor.kind === 'boolean' || editor.allowEmpty) && <option value="">—</option>}
+        {(editor.kind === 'boolean' || editor.allowEmpty) && <option value="">{editor.kind === 'select' && editor.optionLabel ? 'None' : '—'}</option>}
         {opts.map((o) => (
           <option key={o} value={o}>
-            {editor.kind === 'boolean' ? (o === 'true' ? 'Yes' : 'No') : o}
+            {editor.kind === 'boolean' ? (o === 'true' ? 'Yes' : 'No') : (editor.optionLabel?.(o) ?? o)}
           </option>
         ))}
       </select>
